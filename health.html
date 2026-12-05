@@ -929,6 +929,8 @@ async function checkAssets(g, src){
     chk(g, "טופס ההזמנה — יציאה בשבת חוסמת את השבת (לוח זמינות + חפיפה)",
         r.text.indexOf("function effCheckout(")!==-1 && r.text.indexOf("ds<effCheckout(b.checkout)")!==-1
         && r.text.indexOf("checkin < effCheckout(b.checkout)")!==-1);
+    chk(g, "טופס ההזמנה — אפשר לצאת ביום שבו מתחילה הזמנה אחרת",
+        r.text.indexOf("function canCheckout(")!==-1 && r.text.indexOf("canCheckout(selStart,ds)")!==-1);
     chk(g, "חגים לתמחור — אותו חישוב בטופס ובניהול (ללא דריפט)",
         !!src && (()=>{ const ex=t=>{const a=t.indexOf("// ── חגים לתמחור"), b=t.indexOf("// ── סוף בלוק החגים"); return a>-1&&b>a?t.slice(a,b):null;};
                          const x=ex(r.text), y=ex(src); return x && x===y; })()

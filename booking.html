@@ -88,6 +88,7 @@ textarea{resize:vertical;min-height:70px;direction:rtl;}
 .cal-status.err{color:#c62828;font-weight:700;}
 .cal-status button{margin-right:6px;font:inherit;font-size:12px;padding:3px 10px;border-radius:6px;border:1px solid #c62828;background:#fff;color:#c62828;cursor:pointer;}
 .cal-day.booked{background:#fce4ec;color:#c62828;cursor:not-allowed;}
+.cal-day.booked.checkout-ok,.cal-day.blocked.checkout-ok{cursor:pointer;border:1px dashed #c62828;}
 .cal-day.holiday{background:rgba(200,169,126,0.15);color:#8a6020;}
 .cal-day.holiday:hover{background:rgba(200,169,126,0.35);border-color:var(--gold);}
 .cal-day.selected-start,.cal-day.selected-end{background:var(--dark);color:#fff;border-color:var(--dark);}
@@ -466,6 +467,16 @@ function isBooked(ds){
 }
 function isPast(ds){ return ds < toDS(new Date()); }
 function isUnavailable(ds){ return isPast(ds)||isBlocked(ds)||isBooked(ds); }
+// יום שבו מתחילה הזמנה אחרת (או יום חסום) יכול להיות יום יציאה — כל הלילות שלפניו פנויים
+function canCheckout(start,ds){
+  if(!start||ds<=start) return false;
+  const end=effCheckout(ds), cur=new Date(start+"T12:00:00");
+  while(toDS(cur)<end){
+    if(isUnavailable(toDS(cur))) return false;
+    cur.setDate(cur.getDate()+1);
+  }
+  return true;
+}
 
 // טען נתונים מ-Sheets
 // 🔐 (6.10.2026) getAvailability מחזיר תאריכים בלבד. קודם נטענו כאן כל ההזמנות
@@ -533,6 +544,11 @@ function renderCal(){
         cls+=" holiday";
         el.title=(holidayName(ds)||"חג")+(el.title?" · "+el.title:"");
       }
+      el.onclick=()=>selectDay(ds);
+    }
+    if(selStart&&!selEnd&&!el.onclick&&canCheckout(selStart,ds)){
+      cls+=" checkout-ok";
+      el.title="אפשרי כיום יציאה"+(el.title?" · "+el.title:"");
       el.onclick=()=>selectDay(ds);
     }
     if(ds===todayDs) cls+=" today";
