@@ -26,9 +26,32 @@
     if (!k || typeof url !== "string" || url.indexOf(BASE) !== 0 || /[?&]key=/.test(url)) return url;
     return url + (url.indexOf("?") === -1 ? "?" : "&") + "key=" + encodeURIComponent(k);
   };
-  window.askAdminKey = function(msg){
-    var k = prompt(msg || "🔐 הזן את מפתח הניהול של המערכת:");
-    if (k && k.trim()) { window.setAdminKey(k); return true; }
+  window.askAdminKey = function(msg, reloadAfter){
+    if (document.getElementById("adminKeyModal")) return false;
+    var ov = document.createElement("div");
+    ov.id = "adminKeyModal";
+    ov.dir = "rtl";
+    ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:16px;font-family:inherit";
+    ov.innerHTML = '<div style="background:#fff;color:#222;border-radius:16px;padding:20px;width:100%;max-width:360px;box-shadow:0 8px 30px rgba(0,0,0,.4)">'
+      + '<div style="font-size:16px;font-weight:600;margin-bottom:14px"></div>'
+      + '<div style="position:relative">'
+      + '<input type="password" autocomplete="off" style="width:100%;box-sizing:border-box;padding:10px 12px 10px 44px;font-size:16px;border:1px solid #999;border-radius:8px;direction:ltr;text-align:left">'
+      + '<button type="button" aria-label="הצג או הסתר מפתח" style="position:absolute;left:4px;top:50%;transform:translateY(-50%);border:0;background:none;font-size:22px;padding:4px 8px;cursor:pointer">👁</button>'
+      + '</div>'
+      + '<div style="display:flex;gap:10px;margin-top:16px;justify-content:flex-start">'
+      + '<button type="button" data-ok style="padding:9px 20px;border:0;border-radius:8px;background:#1a73e8;color:#fff;font-size:15px;cursor:pointer">אישור</button>'
+      + '<button type="button" data-cancel style="padding:9px 20px;border:0;border-radius:8px;background:#eee;color:#222;font-size:15px;cursor:pointer">ביטול</button>'
+      + '</div></div>';
+    ov.firstChild.firstChild.textContent = msg || "🔐 הזן את מפתח הניהול של המערכת:";
+    var inp = ov.querySelector("input"), eye = ov.querySelector("button[aria-label]");
+    eye.onclick = function(){ var show = inp.type === "password"; inp.type = show ? "text" : "password"; eye.textContent = show ? "🙈" : "👁"; inp.focus(); };
+    function close(){ ov.remove(); }
+    function ok(){ var k = inp.value.trim(); if (!k) return; window.setAdminKey(k); close(); if (reloadAfter) location.reload(); }
+    ov.querySelector("[data-ok]").onclick = ok;
+    ov.querySelector("[data-cancel]").onclick = close;
+    inp.onkeydown = function(e){ if (e.key === "Enter") ok(); };
+    document.body.appendChild(ov);
+    setTimeout(function(){ inp.focus(); }, 0);
     return false;
   };
   try {
@@ -38,7 +61,9 @@
       set: function(v){ d.set.call(this, window.withAdminKey(String(v))); }
     });
   } catch(e) { console.error("admin key hook failed", e); }
-  if (!window.getAdminKey() && window.self === window.top) window.askAdminKey();
+  if (!window.getAdminKey() && window.self === window.top) {
+    if (document.body) window.askAdminKey(); else document.addEventListener("DOMContentLoaded", function(){ window.askAdminKey(); });
+  }
 })();
 </script>
 <script>
@@ -701,7 +726,7 @@ function jsonp(url) {
       if (data && data.error === "unauthorized" && !window.__keyAsked) {
         window.__keyAsked = true;
         window.setAdminKey("");
-        if (window.askAdminKey("🔐 מפתח הניהול חסר או שגוי — הזן אותו שוב (ואז רענן את הדף):")) location.reload();
+        window.askAdminKey("🔐 מפתח הניהול חסר או שגוי — הזן אותו שוב:", true);
       }
       resolve(data);
       delete window[cb];
