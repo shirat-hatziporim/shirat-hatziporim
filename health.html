@@ -814,7 +814,7 @@ function checkBusiness(g, src){
     let telOk = false;
     if (th) { try { const f = new Function(th[0] + "; return telHref;")(); telOk = f("050-410 3353") === "tel:0504103353" && f("504103353") === "tel:0504103353" && f("+972 50-410-3353") === "tel:+972504103353"; } catch (e) {} }
     chk(g, "הזמנות — כפתור חיוג ישיר עם מספר תקין", telOk);
-    chk(g, "הזמנות — כפתורי חיוג ומייל ברשימה ובתפריט בטלפון", src.indexOf("_jsx(ContactButtons") !== -1 && src.indexOf("openMailTo(mobileActionMenu.email)") !== -1 && src.indexOf("telHref(mobileActionMenu.phone)") !== -1);
+    chk(g, "הזמנות — חיוג ומייל בתפריט בטלפון בלבד, לא בתוך הרשימה", src.indexOf("_jsx(ContactButtons") === -1 && src.indexOf("openMailTo(mobileActionMenu.email)") !== -1 && src.indexOf("telHref(mobileActionMenu.phone)") !== -1);
   }
 }
 
