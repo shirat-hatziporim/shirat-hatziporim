@@ -1695,7 +1695,7 @@ function buildVoucherEmail(v, message) {
     hdr("&#x1F381; שובר מתנה")
     + "<tr><td style='padding:0;'><img src='" + VOUCHER_VIEW_URL + "' alt='הנוף מהמצפה שליד הצימר' width='600' style='display:block;width:100%;height:auto;'></td></tr>"
     + "<tr><td style='padding:28px 24px;text-align:center;'>"
-    + (message ? p("font-size:16px;color:#222;line-height:1.8;", escHtml(message).replace(/\n/g, "<br>")) : "")
+    + (message ? p("font-size:16px;color:#222;line-height:1.8;", emojiToHtml(escHtml(message)).replace(/\n/g, "<br>")) : "")
     + "<div style='border:1.5px solid #d4b483;border-radius:12px;background:#fbf7ef;padding:20px 16px;margin:8px 0 18px;'>"
     + p("font-size:22px;font-weight:700;color:#8a6420;", escHtml(what))
     + rows.map(function(r) { return p("font-size:14px;color:#4a4034;", r[0] + ": <strong>" + escHtml(r[1]) + "</strong>"); }).join("")
@@ -1709,6 +1709,14 @@ function buildVoucherEmail(v, message) {
   );
 }
 
+// GmailApp משבש אימוג'י (תווים מחוץ ל-BMP) ל-���. בגוף ה-HTML ממירים לישות, ומהנושא מסירים.
+function emojiToHtml(s) {
+  return String(s).replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, function(c) { return "&#" + c.codePointAt(0) + ";"; });
+}
+function plainSubject(s) {
+  return String(s || "").replace(/[\uD800-\uDFFF\u200D\uFE0F]/g, "").replace(/\s+/g, " ").trim().slice(0, 150);
+}
+
 function sendVoucherEmail(body) {
   const to = String(body.to || "").trim();
   if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(to)) throw new Error("כתובת המייל לא תקינה");
@@ -1716,7 +1724,7 @@ function sendVoucherEmail(body) {
   const v = readVouchers().filter(function(x) { return x.code === code; })[0];
   if (!v) throw new Error("השובר לא נמצא");
   if (v.cancelled) throw new Error("השובר בוטל — לא נשלח");
-  const subject = String(body.subject || "").trim().slice(0, 150) || "שובר מתנה לצימר שירת הציפורים";
+  const subject = plainSubject(body.subject) || "שובר מתנה לצימר שירת הציפורים";
   sendMail(to, subject, buildVoucherEmail(v, String(body.message || "").trim().slice(0, 1500)));
   return { ok: true };
 }

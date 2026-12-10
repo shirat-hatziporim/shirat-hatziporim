@@ -1034,6 +1034,7 @@ async function checkVouchers(g){
     const view = await loadImg("voucher-view-2.jpg", 15000);
     chk(g, "תמונת הנוף בראש השובר נטענת", view.ok && mod.text.indexOf("voucher-view-2.jpg")!==-1 && gs.indexOf("VOUCHER_VIEW_URL")!==-1);
     chk(g, "מחיקה סופית — רק לשובר מבוטל או שפג", /status !== "cancelled" && status !== "expired"/.test(gs) && mod.text.indexOf('action: "deleteVoucher"')!==-1);
+    chk(g, "מייל שובר — בלי אימוג'י בנושא (Gmail משבש אותם)", /plainSubject\(body\.subject\)/.test(gs) && mod.text.indexOf('שירת הציפורים 🎁")')===-1);
     // סימולציה: מנוע הבדיקה עצמו, מתוך המקור
     const cut = (from, to) => gs.slice(gs.indexOf(from), gs.indexOf(to));
     const E = new Function("const DATE_RE=/^\\d{4}-\\d{2}-\\d{2}$/;"
