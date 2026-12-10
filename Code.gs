@@ -1333,7 +1333,7 @@ function createDailyTrigger() {
 // משחררים את השובר לבד, ואין שני מקורות אמת שיכולים להתפצל.
 // כל כללי הבדיקה נמצאים כאן בלבד (voucherEvaluate) — גם לוח הניהול וגם הטופס הציבורי שואלים את השרת.
 const VOUCHERS_SHEET = "שוברים";
-const VOUCHER_VIEW_URL = "https://shirat-hatziporim.github.io/shirat-hatziporim/voucher-view-2.jpg";
+const VOUCHER_HEAD_URL = "https://shirat-hatziporim.github.io/shirat-hatziporim/voucher-email-head.jpg";
 const VOUCHER_HEADERS = ["code","type","nights","amount","title","dayType","includeHolidays","expiresOn",
   "expiryApplies","buyerName","buyerPhone","recipientName","dedication","pricePaid","notes","cancelled","createdAt","maxDaysBefore"];
 const VOUCHER_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // בלי O/0, I/1, L — קל להקריא בטלפון
@@ -1682,31 +1682,53 @@ function checkVoucher(req, admin) {
 }
 
 // מייל מעוצב עם השובר והברכה שנכתבה בלוח הניהול. POST בלבד (עם מפתח) — ברכה בעברית ארוכה מדי ל-URL.
+// העיצוב זהה לשובר להדפסה (vouchers.js ← voucherHtml). Gmail לא טוען פונטים מהרשת, ולכן הראש
+// (נוף, לוגו, "שובר מתנה" ב-Bona Nova) הוא תמונה מוכנה.
 function buildVoucherEmail(v, message) {
-  const what = v.type === "amount" ? "שובר בשווי ₪" + v.amount
-    : (v.type === "package" ? v.title + " · " : "") + (v.nights === 1 ? "לילה אחד" : v.nights + " לילות") + " לזוג";
+  const nights = v.nights === 1 ? "לילה אחד" : v.nights === 2 ? "שני לילות" : v.nights + " לילות";
+  const what = v.type === "amount" ? "שובר בשווי ₪" + v.amount : (v.type === "package" ? v.title + " · " : "") + nights + " לזוג";
   const days = v.dayType === "weekday" ? "אמצע שבוע (ראשון עד חמישי)" : v.dayType === "weekend" ? "סוף שבוע (חמישי עד מוצ\"ש)" : "כל ימות השבוע";
   const expiry = !v.expiresOn ? "ללא תאריך תפוגה"
     : "בתוקף " + (v.expiryApplies === "booking" ? "להזמנה" : v.expiryApplies === "both" ? "להזמנה ולאירוח" : "לאירוח") + " עד " + voucherShortDate(v.expiresOn);
-  const rows = [["ימים", days], ["חופשות וחגים", v.includeHolidays ? "כולל חופשות וחגים" : "לא כולל חופשות, חגים ובין הזמנים"], ["תוקף", expiry]];
-  if (v.maxDaysBefore > 0) rows.push(["מתי מזמינים", "לכל היותר " + v.maxDaysBefore + " ימים לפני הכניסה"]);
-  const p = function(style, html) { return "<p style='font-family:Arial,sans-serif;margin:0 0 14px;" + style + "'>" + html + "</p>"; };
-  return wrap(
-    hdr("&#x1F381; שובר מתנה")
-    + "<tr><td style='padding:0;'><img src='" + VOUCHER_VIEW_URL + "' alt='הנוף מהמצפה שליד הצימר' width='600' style='display:block;width:100%;height:auto;'></td></tr>"
-    + "<tr><td style='padding:28px 24px;text-align:center;'>"
-    + (message ? p("font-size:16px;color:#222;line-height:1.8;", emojiToHtml(escHtml(message)).replace(/\n/g, "<br>")) : "")
-    + "<div style='border:1.5px solid #d4b483;border-radius:12px;background:#fbf7ef;padding:20px 16px;margin:8px 0 18px;'>"
-    + p("font-size:22px;font-weight:700;color:#8a6420;", escHtml(what))
-    + rows.map(function(r) { return p("font-size:14px;color:#4a4034;", r[0] + ": <strong>" + escHtml(r[1]) + "</strong>"); }).join("")
-    + p("font-size:13px;color:#7a6a58;margin-bottom:4px;", "קוד השובר")
-    + "<div dir='ltr' style='display:inline-block;border:2px dashed #b8955a;border-radius:8px;background:#fff;padding:10px 20px;font:700 22px Arial,sans-serif;letter-spacing:2px;color:#222;'>" + escHtml(v.code) + "</div>"
-    + "</div>"
-    + "<a href='" + BOOKING_PAGE_URL + "' style='display:inline-block;background:#1a1a2e;color:#fff;text-decoration:none;padding:12px 26px;border-radius:8px;font:700 15px Arial,sans-serif;'>לבחירת תאריכים והזמנה</a>"
-    + p("font-size:13px;color:#7a6a58;margin-top:16px;line-height:1.7;", (v.type === "amount" ? "" : "השובר מכסה לינה לזוג. תוספת מיטה, יציאה ביום ראשון ותוספת בין הזמנים בתשלום נפרד.<br>") + "בכפוף לזמינות · נחל קדם 93, מיצד")
-    + "</td></tr>"
-    + ftr()
-  );
+  const d = v.maxDaysBefore;
+  const span = d === 7 ? "שבוע" : d === 14 ? "שבועיים" : d === 30 ? "חודש" : d === 1 ? "יום אחד" : d + " ימים";
+  const rows = (v.type === "amount" ? [] : [["לילות", nights]]).concat([
+    ["ימים", days],
+    ["חופשות וחגים", v.includeHolidays ? "כולל חופשות וחגים" : "לא כולל חופשות, חגים ובין הזמנים"],
+    ["תוקף", expiry],
+    ["מתי מזמינים", d > 0 ? "מימוש לכל היותר " + span + " לפני הכניסה" : "אפשר להזמין לכל תאריך עתידי"]
+  ]);
+  const sans = "font-family:Heebo,Arial,sans-serif;";
+  const serif = "font-family:Bona Nova,Frank Ruhl Libre,David,Times New Roman,serif;font-weight:700;";
+  const div = function(style, html) { return "<div style='" + sans + style + "'>" + html + "</div>"; };
+  // אם הברכה כבר פונה בשם — לא חוזרים עליו ב"לכבוד"
+  const showName = v.recipientName && String(message).indexOf(v.recipientName) === -1;
+  const cell = "padding:10px 4px;border-top:1px solid #eadfc8;font-size:14px;" + sans;
+  return "<!DOCTYPE html><html dir='rtl' lang='he'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
+    + "<body style='margin:0;padding:0;background:#e9e4da;'>"
+    + "<table dir='rtl' width='100%' cellpadding='0' cellspacing='0' style='background:#e9e4da;'><tr><td align='center' style='padding:16px 8px;'>"
+    + "<table width='100%' cellpadding='0' cellspacing='0' style='max-width:620px;background:#fbf7ef;border-radius:18px;overflow:hidden;'>"
+    + "<tr><td style='padding:0;background:#2c3323;'><img src='" + VOUCHER_HEAD_URL + "' alt='שובר מתנה — צימר שירת הציפורים, מיצד' width='620' style='display:block;width:100%;height:auto;color:#fbf7ef;font-size:24px;text-align:center;'></td></tr>"
+    + "<tr><td style='padding:14px;'>"
+    + "<div style='border:1.5px solid #d4b483;border-radius:12px;padding:22px 16px;text-align:center;color:#2a241c;'>"
+    + (showName ? div("font-size:15px;color:#7a6a58;", "לכבוד") + "<div style='" + serif + "font-size:28px;margin:2px 0 10px;'>" + escHtml(v.recipientName) + "</div>" : "")
+    + (message ? div("font-size:16px;line-height:1.7;color:#4a4034;margin:0 0 14px;", emojiToHtml(escHtml(message)).replace(/\n/g, "<br>")) : "")
+    + "<div style='" + serif + "font-size:28px;color:#8a6420;margin:10px 0 16px;'>" + emojiToHtml(escHtml(what)) + "</div>"
+    + "<table dir='rtl' width='100%' cellpadding='0' cellspacing='0'>"
+    + rows.map(function(r) {
+        return "<tr><td align='right' style='" + cell + "color:#7a6a58;white-space:nowrap;vertical-align:top;'>" + r[0] + "</td>"
+          + "<td align='left' style='" + cell + "color:#2a241c;font-weight:700;padding-right:14px;'>" + escHtml(r[1]) + "</td></tr>";
+      }).join("")
+    + "</table>"
+    + "<div dir='ltr' style='" + sans + "display:inline-block;margin:18px auto 10px;border:2px dashed #b8955a;border-radius:10px;background:#fff;padding:10px 20px;font-size:23px;font-weight:800;letter-spacing:2px;color:#2a241c;'>" + escHtml(v.code) + "</div>"
+    + div("font-size:13px;color:#6a5e50;line-height:1.8;margin-bottom:12px;", "למימוש: בוחרים תאריכים ומזינים את הקוד")
+    + "<a href='" + BOOKING_PAGE_URL + "' style='" + sans + "display:inline-block;background:#2c3323;color:#f3dcae;text-decoration:none;padding:12px 28px;border-radius:12px;font-size:15px;font-weight:700;'>לבחירת תאריכים והזמנה</a>"
+    + div("font-size:13px;color:#6a5e50;margin-top:12px;", "או מתקשרים <span dir='ltr'>" + HOST_PHONE + "</span>")
+    + "</div></td></tr>"
+    + "<tr><td style='" + sans + "text-align:center;font-size:12px;color:#7a6a58;padding:2px 16px 18px;line-height:1.7;'>"
+    + (v.type === "amount" ? "" : "השובר מכסה לינה לזוג. תוספת מיטה, יציאה ביום ראשון ותוספת בין הזמנים בתשלום נפרד.<br>")
+    + "בכפוף לזמינות · נחל קדם 93, מיצד</td></tr>"
+    + "</table></td></tr></table></body></html>";
 }
 
 // GmailApp משבש אימוג'י (תווים מחוץ ל-BMP) ל-���. בגוף ה-HTML ממירים לישות, ומהנושא מסירים.
