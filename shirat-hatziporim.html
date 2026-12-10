@@ -147,6 +147,57 @@ function waPhone(p) {
   d = d.replace(/^0+/, "");
   return "972" + d;
 }
+// חיוג ומייל ישירים להזמנה קיימת
+function telHref(p) {
+  let d = String(p || "").replace(/[^\d+]/g, "");
+  if (/^[1-9]\d{8}$/.test(d)) d = "0" + d; // אפס מוביל שנמחק בגיליון
+  return "tel:" + d;
+}
+function openMailTo(email) {
+  const to = String(email || "").trim();
+  if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) window.location.href = "mailto:" + encodeURIComponent(to).replace(/%40/g, "@");else window.open("https://mail.google.com/mail/?view=cm&to=" + encodeURIComponent(to), "_blank");
+}
+function ContactButtons({
+  b
+}) {
+  const st = bg => ({
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    border: "none",
+    background: bg,
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontSize: 16,
+    cursor: "pointer",
+    textDecoration: "none",
+    flexShrink: 0
+  });
+  return /*#__PURE__*/_jsxs("span", {
+    className: "contact-btns",
+    style: {
+      display: "inline-flex",
+      gap: 8,
+      direction: "rtl"
+    },
+    onClick: e => e.stopPropagation(),
+    children: [b.phone && /*#__PURE__*/_jsx("a", {
+      href: telHref(b.phone),
+      style: st("#e7f7e7"),
+      title: "חיוג",
+      "aria-label": "חיוג אל " + b.name,
+      children: "📞"
+    }), b.email && /*#__PURE__*/_jsx("button", {
+      type: "button",
+      onClick: () => openMailTo(b.email),
+      style: st("#e3f2fd"),
+      title: "שליחת מייל",
+      "aria-label": "שליחת מייל אל " + b.name,
+      children: "📧"
+    })]
+  });
+}
 const {
   useState,
   useMemo,
@@ -4534,7 +4585,8 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
                         },
                         children: [/*#__PURE__*/_jsx("span", {
                           style: {
-                            flexShrink: 0
+                            flexShrink: 0,
+                            whiteSpace: "nowrap"
                           },
                           children: b.name
                         }), /*#__PURE__*/_jsxs("span", {
@@ -4614,7 +4666,18 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
                         color: "#6a5e50",
                         direction: "ltr"
                       },
-                      children: b.phone
+                      children: [/*#__PURE__*/_jsx("div", {
+                        children: b.phone
+                      }), /*#__PURE__*/_jsx("div", {
+                        style: {
+                          marginTop: 4,
+                          textAlign: "right",
+                          direction: "rtl"
+                        },
+                        children: /*#__PURE__*/_jsx(ContactButtons, {
+                          b: b
+                        })
+                      })]
                     }), /*#__PURE__*/_jsx("td", {
                       style: {
                         padding: "8px 12px",
@@ -9721,7 +9784,25 @@ https://metzad.net/?review=recu7R502ndpO8cas
             gridTemplateColumns: "1fr 1fr",
             gap: 10
           },
-          children: [{
+          children: [...(mobileActionMenu.phone ? [{
+            icon: "📞",
+            label: "חיוג",
+            color: "#e7f7e7",
+            tc: "#2e7d32",
+            action: () => {
+              window.location.href = telHref(mobileActionMenu.phone);
+              setMobileActionMenu(null);
+            }
+          }] : []), ...(mobileActionMenu.email ? [{
+            icon: "📧",
+            label: "שליחת מייל",
+            color: "#e3f2fd",
+            tc: "#1565c0",
+            action: () => {
+              openMailTo(mobileActionMenu.email);
+              setMobileActionMenu(null);
+            }
+          }] : []), {
             icon: "✏️",
             label: "עריכה",
             color: "#f0eee8",

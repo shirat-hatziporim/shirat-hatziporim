@@ -810,6 +810,11 @@ function checkBusiness(g, src){
     chk(g, "WhatsApp — נרמול טלפון (גם +972 מועתק מווטסאפ)", ok, info);
     const legacy = /"972"\s*\+\s*\([^)]*\)\.replace\(\/\\D\/g/.test(src);
     chk(g, "WhatsApp — אין נרמול ישן שמוסיף 972 כפול", !legacy, legacy ? "נמצא \"972\" + phone.replace — יוצר 972972 למספר בינלאומי" : "");
+    const th = src.match(/function telHref\(p\)\s*\{[\s\S]*?\n\}/);
+    let telOk = false;
+    if (th) { try { const f = new Function(th[0] + "; return telHref;")(); telOk = f("050-410 3353") === "tel:0504103353" && f("504103353") === "tel:0504103353" && f("+972 50-410-3353") === "tel:+972504103353"; } catch (e) {} }
+    chk(g, "הזמנות — כפתור חיוג ישיר עם מספר תקין", telOk);
+    chk(g, "הזמנות — כפתורי חיוג ומייל ברשימה ובתפריט בטלפון", src.indexOf("_jsx(ContactButtons") !== -1 && src.indexOf("openMailTo(mobileActionMenu.email)") !== -1 && src.indexOf("telHref(mobileActionMenu.phone)") !== -1);
   }
 }
 
