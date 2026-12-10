@@ -397,6 +397,13 @@
       call({ action: "setVoucherCancelled", code: v.code, cancelled: cancel }).then(load).catch(function (e) { alert(e.message); });
     }
 
+    function remove(v) {
+      if (!window.confirm("למחוק לצמיתות את השובר " + v.code + (v.recipientName ? " (" + v.recipientName + ")" : "") + "?\nאי אפשר לשחזר אחרי המחיקה.")) return;
+      call({ action: "deleteVoucher", code: v.code })
+        .then(function (r) { if (!r || !r.ok) throw new Error("השרת עוד לא תומך במחיקה — נסו שוב בעוד דקה"); load(); })
+        .catch(function (e) { alert(e.message); });
+    }
+
     var all = data ? data.vouchers.slice().reverse() : [];
     var needle = q.trim().toLowerCase();
     var shown = all.filter(function (v) {
@@ -432,7 +439,8 @@
             h("button", { type: "button", onClick: function () { printVoucher(v); }, style: btn("#f8f4ec", "#5a4030") }, "🖨 הצגה והדפסה"),
             v.status === "cancelled" ? null : h("button", { type: "button", onClick: function () { setSending(v); }, style: btn("#e8f5e9", "#2e7d32") }, "📤 שליחה"),
             h("button", { type: "button", onClick: function () { setForm({ voucher: v }); }, style: btn("#f0eee8", "#555") }, "✏️ עריכה"),
-            v.status === "redeemed" ? null : h("button", { type: "button", onClick: function () { toggleCancel(v); }, style: btn("#fce4ec", "#c62828") }, v.cancelled ? "שחזור" : "ביטול שובר")));
+            v.status === "redeemed" ? null : h("button", { type: "button", onClick: function () { toggleCancel(v); }, style: btn("#fce4ec", "#c62828") }, v.cancelled ? "שחזור" : "ביטול שובר"),
+            v.status === "cancelled" || v.status === "expired" ? h("button", { type: "button", onClick: function () { remove(v); }, style: btn("#c62828", "#fff") }, "🗑 מחיקה לצמיתות") : null));
       }),
       form ? h(VoucherForm, { voucher: form.voucher, onClose: function () { setForm(null); }, onSaved: function (v, isNew) {
         setForm(null); if (isNew) { setCreated(v.code); setFilter("all"); setQ(""); setSending(v); } load();
