@@ -102,6 +102,7 @@
   }
   function voucherHtml(v) {
     var logo = new URL("icon-512.png", window.location.href).href;
+    var view = new URL("voucher-view.jpg", window.location.href).href;
     var row = function (k, val) { return "<div class='row'><span>" + k + "</span><strong>" + esc(val) + "</strong></div>"; };
     return "<!DOCTYPE html><html lang='he' dir='rtl'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
       + "<title>שובר מתנה " + esc(v.code) + "</title>"
@@ -111,9 +112,10 @@
       + "*{margin:0;padding:0;box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}"
       + "body{font-family:Heebo,Arial,sans-serif;background:#e9e4da;color:#2a241c;padding:16px}"
       + ".v{max-width:620px;margin:0 auto;background:#fbf7ef;border-radius:18px;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.18)}"
-      + ".head{background:linear-gradient(160deg,#2c3323,#1c1a16);color:#fbf7ef;text-align:center;padding:26px 20px 22px}"
+      // ההצללה חזקה יותר למטה, מאחורי הכיתוב; למעלה הנוף נשאר בהיר. הצבע בשכבה האחרונה בלבד.
+      + ".head{background:linear-gradient(180deg,rgba(20,22,16,.15) 0%,rgba(20,22,16,.35) 45%,rgba(20,22,16,.82) 100%),url('" + esc(view) + "') center/cover no-repeat,#2c3323;color:#fbf7ef;text-align:center;padding:26px 20px 22px;text-shadow:0 1px 8px rgba(0,0,0,.7)}"
       + ".head img{width:92px;height:92px;border-radius:50%;object-fit:cover;border:2px solid #d4b483}"
-      + ".brand{font-size:15px;color:#d4b483;margin-top:10px;letter-spacing:1px}"
+      + ".brand{font-size:15px;font-weight:700;color:#f3dcae;margin-top:10px;letter-spacing:1px}"
       + "h1{font-family:'Bona Nova',Heebo,serif;font-size:44px;margin-top:4px}"
       + ".body{margin:14px;border:1.5px solid #d4b483;border-radius:12px;padding:22px 20px;text-align:center}"
       + ".to{font-size:15px;color:#7a6a58}.name{font-family:'Bona Nova',Heebo,serif;font-size:28px;margin:2px 0 10px;overflow-wrap:anywhere}"

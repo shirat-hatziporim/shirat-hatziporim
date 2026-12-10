@@ -1031,6 +1031,8 @@ async function checkVouchers(g){
     chk(g, "Code.gs — רק checkVoucher ציבורי (לא רשימה / יצירה / ביטול)", /checkVoucher: 1/.test(gs) && !/(getVouchers|saveVoucher|setVoucherCancelled): 1/.test(gs));
     chk(g, "Code.gs — השרת בודק את השובר גם בשמירת ההזמנה", /reason: "voucher"/.test(gs) && /voucherHardError\(b\)/.test(gs));
     chk(g, "שליחת שובר במייל — רק ב-POST עם מפתח, ובוואטסאפ עם ברכה", /body\.action === "sendVoucherEmail"/.test(gs) && !/sendVoucherEmail: 1/.test(gs) && mod.text.indexOf('action: "sendVoucherEmail"')!==-1 && mod.text.indexOf("GREETINGS")!==-1);
+    const view = await loadImg("voucher-view.jpg", 15000);
+    chk(g, "תמונת הנוף בראש השובר נטענת", view.ok && mod.text.indexOf("voucher-view.jpg")!==-1 && gs.indexOf("VOUCHER_VIEW_URL")!==-1);
     // סימולציה: מנוע הבדיקה עצמו, מתוך המקור
     const cut = (from, to) => gs.slice(gs.indexOf(from), gs.indexOf(to));
     const E = new Function("const DATE_RE=/^\\d{4}-\\d{2}-\\d{2}$/;"
