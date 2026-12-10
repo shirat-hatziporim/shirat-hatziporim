@@ -66,6 +66,7 @@
   }
 })();
 </script>
+<script src="vouchers.js?v=1"></script>
 <script>
 function sendConfirmationEmail(booking){
   if(!booking.email) return;
@@ -1858,7 +1859,10 @@ function BookingForm({
       sundayExtra: 0
     };
   }, [f.checkin, f.checkout, f.extraGuests]);
-  const total = Math.max(0, baseTotal - (parseInt(f.discount) || 0));
+  const totalBeforeVoucher = Math.max(0, baseTotal - (parseInt(f.discount) || 0));
+  const voucherValue = Math.min(Number(f.voucherValue) || 0, totalBeforeVoucher);
+  const total = totalBeforeVoucher - voucherValue;
+  const voucherBlock = React.useRef("");
   function validate() {
     const e = {};
     if (!f.name.trim()) e.name = "חובה";
@@ -1893,6 +1897,10 @@ function BookingForm({
   }
   function save() {
     if (!validate()) return;
+    if (voucherBlock.current && f.status !== "cancelled") {
+      alert("🎁 " + voucherBlock.current + ".\nתקנו את השובר או לחצו \"הסרה\" ואז שמרו.");
+      return;
+    }
     onSave({
       ...f,
       total,
@@ -1902,7 +1910,9 @@ function BookingForm({
       id: f.id || nextId
     });
   }
-  const balance = Math.max(0, (parseInt(f.total) || total) - ((parseInt(f.deposit) || 0) + (parseInt(f.paid) || 0)));
+  // עם שובר (או אחרי הסרתו) הסכום המחושב קובע — f.total הוא הערך הישן
+  const due = f.voucherCode || (booking && booking.voucherCode) ? total : parseInt(f.total) || total;
+  const balance = Math.max(0, due - ((parseInt(f.deposit) || 0) + (parseInt(f.paid) || 0)));
   return /*#__PURE__*/_jsx("div", {
     style: {
       position: "fixed",
@@ -2156,6 +2166,17 @@ function BookingForm({
               })]
             })]
           })
+        }), window.VoucherField && /*#__PURE__*/_jsx(window.VoucherField, {
+          form: f,
+          original: booking,
+          total: totalBeforeVoucher,
+          onChange: v => setF(p => ({
+            ...p,
+            ...v
+          })),
+          onBlock: msg => {
+            voucherBlock.current = msg;
+          }
         }), nights > 0 && /*#__PURE__*/_jsxs("div", {
           style: {
             background: "linear-gradient(135deg,#fffdf5,#f8f4ec)",
@@ -2231,6 +2252,14 @@ function BookingForm({
               marginBottom: 4
             },
             children: ["הנחה: -", fm(discount)]
+          }), voucherValue > 0 && /*#__PURE__*/_jsxs("div", {
+            style: {
+              fontSize: 12,
+              color: "#6a1b9a",
+              marginBottom: 4,
+              fontWeight: 700
+            },
+            children: ["🎁 שובר מתנה ", f.voucherCode, ": -", fm(voucherValue)]
           }), /*#__PURE__*/_jsxs("div", {
             style: {
               display: "flex",
@@ -2270,7 +2299,8 @@ function BookingForm({
                 style: iS(),
                 type: "number",
                 min: 0,
-                value: f.total || 0,
+                value: f.voucherCode || booking && booking.voucherCode ? total : f.total || 0,
+                readOnly: !!f.voucherCode,
                 onFocus: e => e.target.select(),
                 onChange: e => set("total", parseInt(e.target.value) || 0)
               })]
@@ -3769,7 +3799,7 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
     } catch (e) {}
     const onPop = () => {
       const n = navRef.current;
-      if (n.showQuickReview) setShowQuickReview(false);else if (n.delC) setDelC(null);else if (n.showBlockedManager) setShowBlockedManager(false);else if (n.showForm) {
+      if (!n.showForm && window.__voucherBack && window.__voucherBack()) {} else if (n.showQuickReview) setShowQuickReview(false);else if (n.delC) setDelC(null);else if (n.showBlockedManager) setShowBlockedManager(false);else if (n.showForm) {
         setShowForm(false);
         setEditB(null);
       } else if (n.view !== "list" || viewStackRef.current.length) {
@@ -4326,7 +4356,7 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
           marginBottom: 16,
           flexWrap: "wrap"
         },
-        children: [[["list", "📋 רשימה"], ["calendar", "📅 יומן"], ["reports", "📊 דוחות"], ["guests", "👥 אורחים"], ["household", "🏠 משק בית"], ["accounting", "📄 חשבונות"]].map(([k, l]) => /*#__PURE__*/_jsx("button", {
+        children: [[["list", "📋 רשימה"], ["calendar", "📅 יומן"], ["reports", "📊 דוחות"], ["guests", "👥 אורחים"], ["household", "🏠 משק בית"], ["accounting", "📄 חשבונות"], ["vouchers", "🎁 שוברים"]].map(([k, l]) => /*#__PURE__*/_jsx("button", {
           onClick: () => setView(k),
           style: {
             padding: "7px 14px",
@@ -4372,6 +4402,8 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
           },
           children: "💸 הוצאות"
         })]
+      }), view === "vouchers" && window.VouchersView && /*#__PURE__*/_jsx(window.VouchersView, {
+        bookings: bookings
       }), view === "list" && /*#__PURE__*/_jsxs(_Fragment, {
         children: [/*#__PURE__*/_jsxs("div", {
           style: {

@@ -1021,6 +1021,40 @@ async function checkAssets(g, src){
   chk(g, "הלוגו (logo.jpeg) נטען", lg.ok, lg.ok ? lg.ms+"ms" : (lg.why||""));
 }
 
+// ════════ 🎁 שוברי מתנה (10.12.2026) ════════
+async function checkVouchers(g){
+  try {
+    const gs = (await req("Code.gs")).text.replace(/\r\n/g,"\n");
+    const admin = (await req(APP)).text, pub = (await req("booking.html")).text, mod = await req("vouchers.js");
+    chk(g, "vouchers.js נטען ומחובר ללוח הניהול", mod.code===200 && admin.indexOf('src="vouchers.js')!==-1 && admin.indexOf("window.VouchersView")!==-1 && admin.indexOf("window.VoucherField")!==-1);
+    chk(g, "הטופס הציבורי בודק שובר בשרת ושולח את הקוד עם ההזמנה", pub.indexOf('action:"checkVoucher"')!==-1 && /source:"online",\s*voucherCode,/.test(pub));
+    chk(g, "Code.gs — רק checkVoucher ציבורי (לא רשימה / יצירה / ביטול)", /checkVoucher: 1/.test(gs) && !/(getVouchers|saveVoucher|setVoucherCancelled): 1/.test(gs));
+    chk(g, "Code.gs — השרת בודק את השובר גם בשמירת ההזמנה", /reason: "voucher"/.test(gs) && /voucherHardError\(b\)/.test(gs));
+    // סימולציה: מנוע הבדיקה עצמו, מתוך המקור
+    const cut = (from, to) => gs.slice(gs.indexOf(from), gs.indexOf(to));
+    const E = new Function("const DATE_RE=/^\\d{4}-\\d{2}-\\d{2}$/;"
+      + cut("var HEB_EPOCH","// \"יום ו׳, ה׳ חשוון")
+      + cut("const VOUCHERS_SHEET","// קלט מלוח הניהול")
+      + "; return {voucherEvaluate};")();
+    const v = {code:"SH-TEST-TEST",type:"nights",nights:2,dayType:"weekday",includeHolidays:false,expiresOn:"2027-12-31",expiryApplies:"stay",maxDaysBefore:0};
+    const run = (patch, ci, co) => E.voucherEvaluate(Object.assign({}, v, patch), {checkin:ci, checkout:co, total:5000}, {today:"2027-01-01", bookings:[], periods:[]});
+    const codes = r => r.errors.map(e=>e.code).join(",");
+    const ok = run({}, "2027-01-10", "2027-01-12");
+    chk(g, "שובר — התאמה מלאה (2 לילות אמצע שבוע = ₪1,600)", ok.ok && ok.value===1600, codes(ok)+" ₪"+ok.value);
+    chk(g, "שובר — מספר לילות לא תואם נחסם", codes(run({}, "2027-01-10", "2027-01-11"))==="nights");
+    chk(g, "שובר — אמצע שבוע על סוף שבוע נחסם", codes(run({nights:1}, "2027-01-15", "2027-01-16"))==="daytype");
+    chk(g, "שובר — חול המועד נחסם כשלא כולל חגים", codes(run({nights:1}, "2027-04-25", "2027-04-26"))==="holiday");
+    chk(g, "שובר — אירוח אחרי התפוגה נחסם", codes(run({expiresOn:"2027-01-09"}, "2027-01-10", "2027-01-12"))==="expiry_stay");
+    chk(g, "שובר — 'מקסימום שבוע לפני' נאכף", codes(run({maxDaysBefore:7}, "2027-01-10", "2027-01-12"))==="too_early");
+  } catch(e){ chk(g, "בדיקות שוברים", false, e.message); }
+  try {
+    const { data } = await jsonp(SCRIPT_URL + "?action=getVouchers", 20000, true);
+    chk(g, "אנונימי לא יכול לראות את רשימת השוברים", !!data && data.error==="unauthorized");
+    const r = await jsonp(SCRIPT_URL + "?action=getVouchers", 20000);
+    chk(g, "השרת החי מכיר שוברים", !!r.data && Array.isArray(r.data.vouchers), r.data && Array.isArray(r.data.vouchers) ? r.data.vouchers.length+" שוברים" : "הבקאנד עוד לא נפרס");
+  } catch(e){ row(g, "warn", "השרת החי — שוברים", e.message); }
+}
+
 // ════════ 6. ספקים חיצוניים ════════
 async function checkExternal(g){
   const react = await loadScript("https://unpkg.com/react@18.3.1/umd/react.production.min.js", 10000);
@@ -1066,6 +1100,7 @@ function copyReport(){
   checkBusiness(group("🧮 לוגיקה עסקית ומחירון"), src);
   await checkRuntime(group("🐞 זמן ריצה — תצוגה חיה (תופס מסך לבן)"));
   await checkAssets(group("🔗 קבצים נלווים"), src);
+  await checkVouchers(group("🎁 שוברי מתנה"));
   await checkExternal(group("🌐 ספקים חיצוניים"));
   finishSummary();
 })();
