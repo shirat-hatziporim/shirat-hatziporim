@@ -1032,7 +1032,9 @@ async function checkVouchers(g){
     chk(g, "Code.gs — השרת בודק את השובר גם בשמירת ההזמנה", /reason: "voucher"/.test(gs) && /voucherHardError\(b\)/.test(gs));
     chk(g, "שליחת שובר במייל — רק ב-POST עם מפתח, ובוואטסאפ עם ברכה", /body\.action === "sendVoucherEmail"/.test(gs) && !/sendVoucherEmail: 1/.test(gs) && mod.text.indexOf('action: "sendVoucherEmail"')!==-1 && mod.text.indexOf("GREETINGS")!==-1);
     const view = await loadImg("voucher-view-2.jpg", 15000);
-    chk(g, "תמונת הנוף בראש השובר נטענת", view.ok && mod.text.indexOf("voucher-view-2.jpg")!==-1 && gs.indexOf("VOUCHER_VIEW_URL")!==-1);
+    chk(g, "תמונת הנוף בראש השובר נטענת", view.ok && mod.text.indexOf("voucher-view-2.jpg")!==-1 && gs.indexOf("VOUCHER_HEAD_URL")!==-1);
+    const head = await loadImg("voucher-email-head.jpg", 15000);
+    chk(g, "תמונת הכותרת של מייל השובר נטענת", head.ok);
     chk(g, "מחיקה סופית — רק לשובר מבוטל או שפג", /status !== "cancelled" && status !== "expired"/.test(gs) && mod.text.indexOf('action: "deleteVoucher"')!==-1);
     chk(g, "מייל שובר — בלי אימוג'י בנושא (Gmail משבש אותם)", /plainSubject\(body\.subject\)/.test(gs) && mod.text.indexOf('שירת הציפורים 🎁")')===-1);
     // סימולציה: מנוע הבדיקה עצמו, מתוך המקור
