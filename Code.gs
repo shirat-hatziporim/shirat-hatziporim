@@ -1721,6 +1721,7 @@ function buildVoucherEmail(v, message) {
       }).join("")
     + "</table>"
     + "<div dir='ltr' style='" + sans + "display:inline-block;margin:18px auto 10px;border:2px dashed #b8955a;border-radius:10px;background:#fff;padding:10px 20px;font-size:23px;font-weight:800;letter-spacing:2px;color:#2a241c;'>" + escHtml(v.code) + "</div>"
+    + div("font-size:14px;font-weight:700;color:#2a241c;margin-bottom:8px;", "השובר אישי ואינו ניתן להעברה")
     + div("font-size:13px;color:#6a5e50;line-height:1.8;margin-bottom:12px;", "למימוש: בוחרים תאריכים ומזינים את הקוד")
     + "<a href='" + BOOKING_PAGE_URL + "' style='" + sans + "display:inline-block;background:#2c3323;color:#f3dcae;text-decoration:none;padding:12px 28px;border-radius:12px;font-size:15px;font-weight:700;'>לבחירת תאריכים והזמנה</a>"
     + div("font-size:13px;color:#6a5e50;margin-top:12px;", "או מתקשרים <span dir='ltr'>" + HOST_PHONE + "</span>")
