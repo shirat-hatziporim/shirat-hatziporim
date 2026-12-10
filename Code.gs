@@ -249,6 +249,8 @@ function doGet(e) {
       result = getVouchers();
     } else if (action === "saveVoucher") {
       result = saveVoucher(JSON.parse(safeDecode(e.parameter.voucher)));
+    } else if (action === "deleteVoucher") {
+      result = deleteVoucher(safeDecode(e.parameter.code));
     } else if (action === "setVoucherCancelled") {
       result = setVoucherCancelled(safeDecode(e.parameter.code), e.parameter.cancelled === "true");
     } else if (action === "notifyOwner") {
@@ -1618,6 +1620,25 @@ function setVoucherCancelled(code, cancelled) {
       throw new Error("השובר כבר מומש — קודם צריך להסיר אותו מההזמנה");
     v.cancelled = cancelled;
     writeVoucherRow(voucherRowNumber(c), v);
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// מחיקה סופית — רק לשובר מבוטל או שפג, ורק כשאין הזמנה פעילה שמשתמשת בו.
+function deleteVoucher(code) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) throw new Error("הגיליון תפוס — נסו שוב");
+  try {
+    const c = voucherNormalizeCode(code);
+    const v = readVouchers().filter(function(x) { return x.code === c; })[0];
+    if (!v) throw new Error("השובר לא נמצא");
+    const status = voucherStatus(v, getBookings(), voucherToday()).status;
+    if (status !== "cancelled" && status !== "expired")
+      throw new Error("אפשר למחוק רק שובר מבוטל או שפג תוקפו");
+    voucherSheet().deleteRow(voucherRowNumber(c));
+    SpreadsheetApp.flush();
     return { ok: true };
   } finally {
     lock.releaseLock();
