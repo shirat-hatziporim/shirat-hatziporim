@@ -1039,6 +1039,7 @@ async function checkVouchers(g){
     chk(g, "מייל שובר — בלי אימוג'י בנושא (Gmail משבש אותם)", /plainSubject\(body\.subject\)/.test(gs) && mod.text.indexOf('שירת הציפורים 🎁")')===-1);
     chk(g, "שובר שנמחק נעלם מהרשימה מיד, בלי לחכות לשרת", /d\.vouchers\.filter\(function \(x\) \{ return x\.code !== v\.code; \}\)/.test(mod.text));
     chk(g, "טעינת השוברים מנסה שוב כשהשרת נתקע", /fetchList\(retries - 1\)/.test(mod.text));
+    chk(g, "וואטסאפ — השובר המעוצב נשלח כתמונה", /function voucherImage\(v\)/.test(mod.text) && mod.text.indexOf("navigator.share({ files: [image]")!==-1);
     // סימולציה: מנוע הבדיקה עצמו, מתוך המקור
     const cut = (from, to) => gs.slice(gs.indexOf(from), gs.indexOf(to));
     const E = new Function("const DATE_RE=/^\\d{4}-\\d{2}-\\d{2}$/;"

@@ -155,6 +155,101 @@
     w.document.write(voucherHtml(v));
     w.document.close();
   }
+  // ── השובר המעוצב כתמונה, לשליחה בוואטסאפ ──
+  // אותו מבנה כמו voucherHtml, מצויר על canvas. הראש (נוף, לוגו, כותרת) הוא התמונה של המייל.
+  var fontsReady;
+  function loadFonts() {
+    if (fontsReady) return fontsReady;
+    fontsReady = new Promise(function (resolve) {
+      var l = document.createElement("link");
+      l.rel = "stylesheet";
+      l.href = "https://fonts.googleapis.com/css2?family=Bona+Nova:wght@700&family=Heebo:wght@400;700;800&display=swap";
+      l.onload = l.onerror = resolve;
+      setTimeout(resolve, 4000);
+      document.head.appendChild(l);
+    }).then(function () {
+      return Promise.all(["700 56px 'Bona Nova'", "400 30px Heebo", "700 30px Heebo", "800 48px Heebo"].map(function (f) {
+        return document.fonts.load(f, "שובר SH123").catch(function () {});
+      }));
+    });
+    return fontsReady;
+  }
+  function loadImage(src) {
+    return new Promise(function (resolve, reject) {
+      var i = new Image();
+      i.onload = function () { resolve(i); };
+      i.onerror = function () { reject(new Error("תמונת השובר לא נטענה")); };
+      i.src = src;
+    });
+  }
+  function voucherImage(v) {
+    return Promise.all([loadImage("voucher-email-head.jpg"), loadFonts()]).then(function (r) {
+      var head = r[0], W = 1240, MID = W / 2;
+      var top = Math.round(head.height * W / head.width);
+      var c = document.createElement("canvas");
+      c.width = W; c.height = 4000;
+      var x = c.getContext("2d");
+      x.fillStyle = "#fbf7ef"; x.fillRect(0, 0, W, c.height);
+      x.drawImage(head, 0, 0, W, top);
+      x.textBaseline = "top"; x.direction = "rtl";
+      var y = top + 72;
+      var SERIF = "'Bona Nova',Heebo,serif", SANS = "Heebo,Arial,sans-serif";
+      // טקסט ממורכז עם שבירת שורות
+      function para(text, font, color, lineHeight, gap) {
+        x.font = font; x.fillStyle = color; x.textAlign = "center";
+        String(text).split("\n").forEach(function (part) {
+          var line = "";
+          part.split(" ").forEach(function (word) {
+            var next = line ? line + " " + word : word;
+            if (line && x.measureText(next).width > 1040) { x.fillText(line, MID, y); y += lineHeight; line = word; }
+            else line = next;
+          });
+          x.fillText(line, MID, y); y += lineHeight;
+        });
+        y += gap || 0;
+      }
+      if (v.recipientName) {
+        para("לכבוד", "400 30px " + SANS, "#7a6a58", 44);
+        para(v.recipientName, "700 56px " + SERIF, "#2a241c", 68, 16);
+      }
+      if (v.dedication) para(v.dedication, "400 32px " + SANS, "#4a4034", 52, 20);
+      if (v.buyerName) para("באהבה, " + v.buyerName, "400 30px " + SANS, "#7a6a58", 44);
+      y += 12;
+      para(whatText(v), "800 50px " + SANS, "#8a6420", 66, 24);
+      var rows = (v.type === "amount" ? [] : [["לילות", nightsText(v.nights)]]).concat([
+        ["ימים", daysText(v)], ["חופשות וחגים", holidaysText(v)], ["תוקף", expiryText(v)], ["מתי מזמינים", advanceText(v)]]);
+      rows.forEach(function (row) {
+        x.fillStyle = "#eadfc8"; x.fillRect(80, y, W - 160, 2);
+        x.font = "400 30px " + SANS; x.fillStyle = "#7a6a58"; x.textAlign = "right"; x.fillText(row[0], W - 88, y + 22);
+        x.font = "700 30px " + SANS; x.fillStyle = "#2a241c"; x.textAlign = "left"; x.fillText(row[1], 88, y + 22);
+        y += 80;
+      });
+      y += 36;
+      x.direction = "ltr"; x.textAlign = "center"; x.font = "800 50px " + SANS;
+      var boxW = x.measureText(v.code).width + 100;
+      x.fillStyle = "#fff"; x.fillRect(MID - boxW / 2, y, boxW, 104);
+      x.strokeStyle = "#b8955a"; x.lineWidth = 4; x.setLineDash([14, 10]); x.strokeRect(MID - boxW / 2, y, boxW, 104); x.setLineDash([]);
+      x.fillStyle = "#2a241c"; x.fillText(v.code, MID, y + 30);
+      x.direction = "rtl";
+      y += 136;
+      para("למימוש: בוחרים תאריכים ומזינים את הקוד", "400 28px " + SANS, "#6a5e50", 46);
+      para("או מתקשרים \u2066050-4103353\u2069", "400 28px " + SANS, "#6a5e50", 46, 28);
+      x.strokeStyle = "#d4b483"; x.lineWidth = 3; x.strokeRect(28, top + 28, W - 56, y - top - 28);
+      y += 30;
+      if (v.type !== "amount") para("השובר מכסה לינה לזוג. תוספת מיטה, יציאה ביום ראשון ותוספת בין הזמנים בתשלום נפרד.", "400 24px " + SANS, "#7a6a58", 38);
+      para("בכפוף לזמינות · נחל קדם 93, מיצד", "400 24px " + SANS, "#7a6a58", 38, 30);
+      var out = document.createElement("canvas");
+      out.width = W; out.height = y;
+      out.getContext("2d").drawImage(c, 0, 0);
+      return new Promise(function (resolve, reject) {
+        out.toBlob(function (b) {
+          if (b) resolve(new File([b], "shovar-" + v.code + ".png", { type: "image/png" }));
+          else reject(new Error("יצירת התמונה נכשלה"));
+        }, "image/png");
+      });
+    });
+  }
+
   // פרטי השובר שמצורפים להודעת הוואטסאפ מתחת לברכה
   function detailsText(v) {
     return "🎁 שובר מתנה — צימר שירת הציפורים, מיצד\n" + whatText(v) + "\n" + daysText(v) + "\n" + holidaysText(v) + "\n" + expiryText(v) + "\n" + advanceText(v)
@@ -201,11 +296,38 @@
     var stS = useState({ text: "", bad: false }), status = stS[0], setStatus = stS[1];
     var busyS = useState(false), busy = busyS[0], setBusy = busyS[1];
 
+    // התמונה מוכנה מראש: שיתוף מותר רק מיד אחרי לחיצה, ואין זמן ליצור אותה אז
+    var imgS = useState(null), image = imgS[0], setImage = imgS[1]; // null = בהכנה, false = נכשל
+    useEffect(function () { voucherImage(v).then(setImage, function () { setImage(false); }); }, []);
+    var touch = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+
     function pick(id) { setGreeting(id); setMessage(greetingText(v, id)); }
-    function sendWa() {
+    function openWa(text) {
       var n = waNumber(phone);
-      var text = (message.trim() ? message.trim() + "\n\n" : "") + detailsText(v);
       window.open("https://api.whatsapp.com/send?" + (n ? "phone=" + n + "&" : "") + "text=" + encodeURIComponent(text), "_blank");
+    }
+    function greetingPrefix() { return message.trim() ? message.trim() + "\n\n" : ""; }
+    function sendWa() { openWa(greetingPrefix() + detailsText(v)); }
+    function download(caption) {
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(image); a.download = image.name;
+      document.body.appendChild(a); a.click(); a.remove();
+      openWa(caption);
+      setStatus({ text: "התמונה של השובר ירדה למכשיר. צרפו אותה לשיחה בוואטסאפ.", bad: false });
+    }
+    // בטלפון: חלון השיתוף שולח תמונה + טקסט. במחשב: מעתיקים את התמונה ומדביקים בשיחה.
+    function sendImage() {
+      var caption = greetingPrefix() + "קוד השובר: " + v.code + "\nלהזמנה: " + BOOKING_URL;
+      setStatus({ text: "", bad: false });
+      if (touch && navigator.canShare && navigator.canShare({ files: [image] })) {
+        navigator.share({ files: [image], text: caption })
+          .catch(function (e) { if (e.name !== "AbortError") download(caption); });
+      } else if (!touch && navigator.clipboard && window.ClipboardItem) {
+        navigator.clipboard.write([new window.ClipboardItem({ "image/png": image })]).then(function () {
+          openWa(caption);
+          setStatus({ text: "✅ התמונה הועתקה. בשיחה בוואטסאפ לוחצים Ctrl+V ואז \"שלח\".", bad: false });
+        }, function () { download(caption); });
+      } else download(caption);
     }
     function sendEmail() {
       var to = email.trim();
@@ -229,11 +351,14 @@
       field("הטקסט שיישלח (אפשר לערוך)", h("textarea", { style: Object.assign({}, inputStyle, { minHeight: 120 }), maxLength: 1500, value: message, onChange: function (e) { setMessage(e.target.value); } })),
       h("p", { style: { fontSize: 13, color: "#6a5e50", marginBottom: 12, lineHeight: 1.6 } },
         channel === "email" ? "מתחת לטקסט יופיע השובר המעוצב עם הקוד וכפתור להזמנה. המייל נשלח מהמייל של הצימר."
-          : "מתחת לטקסט יצורפו פרטי השובר, הקוד וקישור להזמנה. וואטסאפ ייפתח ושם לוחצים \"שלח\"."),
+          : touch ? "השובר המעוצב נשלח כתמונה, עם הטקסט, הקוד וקישור להזמנה. בחלון שנפתח בוחרים וואטסאפ ואיש קשר."
+            : "השובר המעוצב מועתק כתמונה ווואטסאפ נפתח. בשיחה לוחצים Ctrl+V כדי להדביק אותו."),
       status.text ? h("div", { role: "status", style: { fontWeight: 700, marginBottom: 10, color: status.bad ? "#c62828" : "#2e7d32" } }, status.text) : null,
       h("div", { style: { display: "flex", gap: 10, flexWrap: "wrap" } },
         channel === "whatsapp"
-          ? h("button", { type: "button", onClick: sendWa, style: btn("#2e7d32", "#fff") }, "פתיחה בוואטסאפ")
+          ? [h("button", { key: "img", type: "button", disabled: !image, onClick: sendImage, style: btn("#2e7d32", "#fff", image ? {} : { opacity: .5 }) },
+                image === null ? "מכין את התמונה…" : image === false ? "התמונה לא נוצרה" : "🖼 שליחת השובר המעוצב"),
+             h("button", { key: "txt", type: "button", onClick: sendWa, style: btn("#e8f5e9", "#2e7d32") }, "טקסט בלבד")]
           : h("button", { type: "button", disabled: busy, onClick: sendEmail, style: btn("#1a1a2e", "#fff", busy ? { opacity: .5 } : {}) }, "שליחת המייל"),
         h("button", { type: "button", onClick: props.onClose, style: btn("#f0eee8", "#555") }, "סגירה"))));
   }
