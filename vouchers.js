@@ -197,7 +197,7 @@
     var msgS = useState(function () { return greetingText(v, first); }), message = msgS[0], setMessage = msgS[1];
     var phS = useState(""), phone = phS[0], setPhone = phS[1];
     var emS = useState(""), email = emS[0], setEmail = emS[1];
-    var sjS = useState("קיבלתם שובר מתנה לצימר שירת הציפורים 🎁"), subject = sjS[0], setSubject = sjS[1];
+    var sjS = useState("קיבלתם שובר מתנה לצימר שירת הציפורים"), subject = sjS[0], setSubject = sjS[1];
     var stS = useState({ text: "", bad: false }), status = stS[0], setStatus = stS[1];
     var busyS = useState(false), busy = busyS[0], setBusy = busyS[1];
 
