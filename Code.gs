@@ -325,6 +325,7 @@ function doPost(e) {
     if (!isAdmin(body.key)) result = { error: "unauthorized" };
     else if (body.action === "broadcastUpload") result = broadcastUpload(body);
     else if (body.action === "broadcastSend") result = broadcastSend(body);
+    else if (body.action === "sendVoucherEmail") result = sendVoucherEmail(body);
     else result = { error: "פעולה לא מוכרת: " + body.action };
   } catch (err) { result = { error: err.toString() }; }
   return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
@@ -1656,6 +1657,45 @@ function checkVoucher(req, admin) {
     if (admin) { res.voucher.recipientName = v.recipientName; res.voucher.buyerName = v.buyerName; res.voucher.notes = v.notes; }
   }
   return res;
+}
+
+// מייל מעוצב עם השובר והברכה שנכתבה בלוח הניהול. POST בלבד (עם מפתח) — ברכה בעברית ארוכה מדי ל-URL.
+function buildVoucherEmail(v, message) {
+  const what = v.type === "amount" ? "שובר בשווי ₪" + v.amount
+    : (v.type === "package" ? v.title + " · " : "") + (v.nights === 1 ? "לילה אחד" : v.nights + " לילות") + " לזוג";
+  const days = v.dayType === "weekday" ? "אמצע שבוע (ראשון עד חמישי)" : v.dayType === "weekend" ? "סוף שבוע (חמישי עד מוצ\"ש)" : "כל ימות השבוע";
+  const expiry = !v.expiresOn ? "ללא תאריך תפוגה"
+    : "בתוקף " + (v.expiryApplies === "booking" ? "להזמנה" : v.expiryApplies === "both" ? "להזמנה ולאירוח" : "לאירוח") + " עד " + voucherShortDate(v.expiresOn);
+  const rows = [["ימים", days], ["חופשות וחגים", v.includeHolidays ? "כולל חופשות וחגים" : "לא כולל חופשות, חגים ובין הזמנים"], ["תוקף", expiry]];
+  if (v.maxDaysBefore > 0) rows.push(["מתי מזמינים", "לכל היותר " + v.maxDaysBefore + " ימים לפני הכניסה"]);
+  const p = function(style, html) { return "<p style='font-family:Arial,sans-serif;margin:0 0 14px;" + style + "'>" + html + "</p>"; };
+  return wrap(
+    hdr("&#x1F381; שובר מתנה")
+    + "<tr><td style='padding:28px 24px;text-align:center;'>"
+    + (message ? p("font-size:16px;color:#222;line-height:1.8;", escHtml(message).replace(/\n/g, "<br>")) : "")
+    + "<div style='border:1.5px solid #d4b483;border-radius:12px;background:#fbf7ef;padding:20px 16px;margin:8px 0 18px;'>"
+    + p("font-size:22px;font-weight:700;color:#8a6420;", escHtml(what))
+    + rows.map(function(r) { return p("font-size:14px;color:#4a4034;", r[0] + ": <strong>" + escHtml(r[1]) + "</strong>"); }).join("")
+    + p("font-size:13px;color:#7a6a58;margin-bottom:4px;", "קוד השובר")
+    + "<div dir='ltr' style='display:inline-block;border:2px dashed #b8955a;border-radius:8px;background:#fff;padding:10px 20px;font:700 22px Arial,sans-serif;letter-spacing:2px;color:#222;'>" + escHtml(v.code) + "</div>"
+    + "</div>"
+    + "<a href='" + BOOKING_PAGE_URL + "' style='display:inline-block;background:#1a1a2e;color:#fff;text-decoration:none;padding:12px 26px;border-radius:8px;font:700 15px Arial,sans-serif;'>לבחירת תאריכים והזמנה</a>"
+    + p("font-size:13px;color:#7a6a58;margin-top:16px;line-height:1.7;", (v.type === "amount" ? "" : "השובר מכסה לינה לזוג. תוספת מיטה, יציאה ביום ראשון ותוספת בין הזמנים בתשלום נפרד.<br>") + "בכפוף לזמינות · נחל קדם 93, מיצד")
+    + "</td></tr>"
+    + ftr()
+  );
+}
+
+function sendVoucherEmail(body) {
+  const to = String(body.to || "").trim();
+  if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(to)) throw new Error("כתובת המייל לא תקינה");
+  const code = voucherNormalizeCode(body.code);
+  const v = readVouchers().filter(function(x) { return x.code === code; })[0];
+  if (!v) throw new Error("השובר לא נמצא");
+  if (v.cancelled) throw new Error("השובר בוטל — לא נשלח");
+  const subject = String(body.subject || "").trim().slice(0, 150) || "שובר מתנה לצימר שירת הציפורים";
+  sendMail(to, subject, buildVoucherEmail(v, String(body.message || "").trim().slice(0, 1500)));
+  return { ok: true };
 }
 
 // חסימה שאי אפשר לעקוף, לפני כתיבת הזמנה מלוח הניהול. "" = מותר.
