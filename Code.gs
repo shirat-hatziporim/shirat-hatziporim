@@ -1331,6 +1331,7 @@ function createDailyTrigger() {
 // משחררים את השובר לבד, ואין שני מקורות אמת שיכולים להתפצל.
 // כל כללי הבדיקה נמצאים כאן בלבד (voucherEvaluate) — גם לוח הניהול וגם הטופס הציבורי שואלים את השרת.
 const VOUCHERS_SHEET = "שוברים";
+const VOUCHER_VIEW_URL = "https://shirat-hatziporim.github.io/shirat-hatziporim/voucher-view.jpg";
 const VOUCHER_HEADERS = ["code","type","nights","amount","title","dayType","includeHolidays","expiresOn",
   "expiryApplies","buyerName","buyerPhone","recipientName","dedication","pricePaid","notes","cancelled","createdAt","maxDaysBefore"];
 const VOUCHER_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // בלי O/0, I/1, L — קל להקריא בטלפון
@@ -1671,6 +1672,7 @@ function buildVoucherEmail(v, message) {
   const p = function(style, html) { return "<p style='font-family:Arial,sans-serif;margin:0 0 14px;" + style + "'>" + html + "</p>"; };
   return wrap(
     hdr("&#x1F381; שובר מתנה")
+    + "<tr><td style='padding:0;'><img src='" + VOUCHER_VIEW_URL + "' alt='הנוף מהמצפה שליד הצימר' width='600' style='display:block;width:100%;height:auto;'></td></tr>"
     + "<tr><td style='padding:28px 24px;text-align:center;'>"
     + (message ? p("font-size:16px;color:#222;line-height:1.8;", escHtml(message).replace(/\n/g, "<br>")) : "")
     + "<div style='border:1.5px solid #d4b483;border-radius:12px;background:#fbf7ef;padding:20px 16px;margin:8px 0 18px;'>"
