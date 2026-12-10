@@ -32,7 +32,8 @@ function safeDecode(v) {
 // מצב מעבר: כל עוד ADMIN_KEY לא הוגדר — הכל פתוח כמו קודם (health.html מתריע באדום).
 const PUBLIC_ACTIONS = {
   getAvailability: 1, addBooking: 1, notifyOwner: 1, getTemplates: 1,
-  previewInquiry: 1, previewConfirm: 1, previewReview: 1, previewBroadcast: 1
+  previewInquiry: 1, previewConfirm: 1, previewReview: 1, previewBroadcast: 1,
+  checkVoucher: 1   // מחזיר פרטי שובר בלי שום פרט אישי; מוגבל בקצב
 };
 // שם callback של JSONP — מזהה JS בלבד. אחרת callback=alert(1)// מזריק קוד לתשובה.
 const CALLBACK_RE = /^[A-Za-z_$][\w$.]{0,63}$/;
@@ -66,7 +67,7 @@ function cellSafe(v) {
 
 // הזמנה מהטופס הציבורי — רק שדות מותרים; סטטוס/תשלום/דגלים נקבעים כאן ולא ע"י הלקוח.
 const PUBLIC_BOOKING_FIELDS = ["name","phone","email","checkin","checkout","guests",
-  "extraGuests","babies","babyCrib","notes","total","nights","guestExtra"];
+  "extraGuests","babies","babyCrib","notes","total","nights","guestExtra","voucherCode"];
 const NUMERIC_BOOKING_FIELDS = { guests: 1, extraGuests: 1, babies: 1, total: 1, nights: 1 };
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -241,6 +242,15 @@ function doGet(e) {
       saveTrash(trash); result = "ok";
     } else if (action === "getTrash") {
       result = getTrash();
+    } else if (action === "checkVoucher") {
+      if (!(admin && adminKeyConfigured())) rateLimit("checkVoucher", 120, 3600);
+      result = checkVoucher(JSON.parse(safeDecode(e.parameter.data)), admin && adminKeyConfigured());
+    } else if (action === "getVouchers") {
+      result = getVouchers();
+    } else if (action === "saveVoucher") {
+      result = saveVoucher(JSON.parse(safeDecode(e.parameter.voucher)));
+    } else if (action === "setVoucherCancelled") {
+      result = setVoucherCancelled(safeDecode(e.parameter.code), e.parameter.cancelled === "true");
     } else if (action === "notifyOwner") {
       rateLimit("notifyOwner", 15, 3600);
       const data = JSON.parse(safeDecode(e.parameter.data));
@@ -582,7 +592,16 @@ const CHUNK_TTL = 600;
 
 // סדר העמודות בלשונית ההזמנות. היה משוכפל inline ב-saveAll וב-addBooking —
 // רוכז לקבוע אחד כדי ש-upsertBooking לא יוכל לסטות מהם.
-const BOOKING_HEADERS = ["id","name","phone","email","checkin","checkout","guests","extraGuests","babies","babyCrib","status","notes","paid","total","nights","guestExtra","discount","deposit","depositMethod","rating","receiptIssued","source","balanceMethod","sentConfirm","sentReminder","sentReview","sentAutoReminder","sentAutoReview"];
+const BOOKING_HEADERS = ["id","name","phone","email","checkin","checkout","guests","extraGuests","babies","babyCrib","status","notes","paid","total","nights","guestExtra","discount","deposit","depositMethod","rating","receiptIssued","source","balanceMethod","sentConfirm","sentReminder","sentReview","sentAutoReminder","sentAutoReview","voucherCode","voucherValue","voucherOverride"];
+
+// כשנוספות עמודות ל-BOOKING_HEADERS — מרחיבים את הגיליון ומעדכנים את שורת הכותרות,
+// אחרת getRange חורג מגבולות הגיליון ו-getBookings לא מכיר את השדות החדשים.
+function ensureBookingColumns(sheet) {
+  const n = BOOKING_HEADERS.length;
+  if (sheet.getMaxColumns() < n) sheet.insertColumnsAfter(sheet.getMaxColumns(), n - sheet.getMaxColumns());
+  if (sheet.getLastRow() > 0 && String(sheet.getRange(1, n).getValue()) !== BOOKING_HEADERS[n - 1])
+    sheet.getRange(1, 1, 1, n).setValues([BOOKING_HEADERS]);
+}
 
 // מחבר את החלקים שנשמרו ב-CacheService וכותב לגיליון.
 // 🔴 באג שתוקן 26.8.2026 — "הזמנה נשמרה ונעלמה":
@@ -648,6 +667,9 @@ function upsertBooking(b) {
   try {
     const sheet = SpreadsheetApp.openById(SHEET_ID).getSheetByName(SHEET_NAME);
     const headers = BOOKING_HEADERS;
+    ensureBookingColumns(sheet);
+    const voucherProblem = voucherHardError(b);
+    if (voucherProblem) return { error: "שובר: " + voucherProblem };
     const last = sheet.getLastRow();
     if (last === 0) sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
 
@@ -1302,6 +1324,351 @@ function createDailyTrigger() {
   Logger.log("טריגר יומי נוצר בהצלחה");
 }
 
+// ════════ 🎁 שוברי מתנה (10.12.2026) ════════════════════════════════════════
+// לשונית "שוברים" מחזיקה את הגדרות השובר בלבד. "מומש" / "שמור" **לא נשמרים** — הם נגזרים
+// מההזמנות: הזמנה מאושרת עם voucherCode = מומש, ממתינה = שמור. לכן מחיקה/ביטול של הזמנה
+// משחררים את השובר לבד, ואין שני מקורות אמת שיכולים להתפצל.
+// כל כללי הבדיקה נמצאים כאן בלבד (voucherEvaluate) — גם לוח הניהול וגם הטופס הציבורי שואלים את השרת.
+const VOUCHERS_SHEET = "שוברים";
+const VOUCHER_HEADERS = ["code","type","nights","amount","title","dayType","includeHolidays","expiresOn",
+  "expiryApplies","buyerName","buyerPhone","recipientName","dedication","pricePaid","notes","cancelled","createdAt","maxDaysBefore"];
+const VOUCHER_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // בלי O/0, I/1, L — קל להקריא בטלפון
+const VOUCHER_DEFAULT_PRICES = { weekday: 800, weekend: 1200, packageDeal: 1700 };
+
+// "sh7k2m 9qxa" ⇒ "SH-7K2M-9QXA"
+function voucherNormalizeCode(code) {
+  let s = String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (s.indexOf("SH") === 0) s = s.slice(2);
+  return s.length === 8 ? "SH-" + s.slice(0, 4) + "-" + s.slice(4) : "";
+}
+
+function voucherAddDays(ds, n) { return rdToGregStr(dsToRd(ds) + n); }
+function voucherDow(ds) { return dsToRd(ds) % 7; } // 0=ראשון ... 5=שישי, 6=שבת
+function voucherShortDate(ds) { const p = String(ds).split("-"); return Number(p[2]) + "." + Number(p[1]) + "." + p[0]; }
+
+// שם החג/החופשה של תאריך, או "". כולל ערבי חג, חול המועד, בין הזמנים של הקיץ ותקופות שהוגדרו ידנית.
+function voucherHolidayName(ds, periods) {
+  const h = rdToHeb(dsToRd(ds));
+  const m = h.m, d = h.d;
+  if (m === 1 && d >= 14 && d <= 21) return d === 14 ? "ערב פסח" : d === 15 ? "פסח" : d === 21 ? "שביעי של פסח" : "חול המועד פסח";
+  if (m === 3 && (d === 5 || d === 6)) return d === 5 ? "ערב שבועות" : "שבועות";
+  if (m === 6 && d === 29) return "ערב ראש השנה";
+  if (m === 7 && (d === 1 || d === 2)) return "ראש השנה";
+  if (m === 7 && (d === 9 || d === 10)) return d === 9 ? "ערב יום כיפור" : "יום כיפור";
+  if (m === 7 && d >= 14 && d <= 22) return d === 14 ? "ערב סוכות" : d === 15 ? "סוכות" : d === 22 ? "שמחת תורה" : "חול המועד סוכות";
+  if ((m === 5 && d >= 9) || (m === 6 && d <= 3)) return "בין הזמנים (קיץ)";
+  const p = (periods || []).filter(function(x) { return x && x.from && ds >= x.from && ds <= (x.to || x.from); })[0];
+  return p ? (p.name || "תקופה חסומה") : "";
+}
+
+// לילות השהייה. יציאה ביום ראשון אחרי עוד לילה = "תוספת יציאה בראשון": הלילה של מוצ"ש
+// משולם בנפרד ולא נספר בשובר.
+function voucherStay(checkin, checkout) {
+  const total = dsToRd(checkout) - dsToRd(checkin);
+  const sundayExtra = total >= 2 && voucherDow(checkout) === 0;
+  const counted = [];
+  for (let i = 0; i < total - (sundayExtra ? 1 : 0); i++) counted.push(voucherAddDays(checkin, i));
+  // ימים שבהם הצימר תפוס — יציאה בשבת = מוצ"ש, ולכן גם השבת עצמה
+  const occupied = [];
+  const end = voucherDow(checkout) === 6 ? voucherAddDays(checkout, 1) : checkout;
+  for (let ds = checkin; ds < end; ds = voucherAddDays(ds, 1)) occupied.push(ds);
+  return { counted: counted, occupied: occupied, sundayExtra: sundayExtra };
+}
+
+// שווי הלינה לזוג שהשובר מכסה: בלי תוספת מיטה, בלי תוספת ראשון ובלי תוספת הקיץ.
+function voucherLodgingValue(counted, prices) {
+  const p = prices || VOUCHER_DEFAULT_PRICES;
+  const night = function(ds) {
+    const dow = voucherDow(ds);
+    return (dow === 5 || dow === 6 || voucherHolidayIsPriced(ds)) ? p.weekend : p.weekday;
+  };
+  let sum = 0, i = 0;
+  if (counted.length >= 2 && voucherDow(counted[0]) === 4) { // חבילת חמישי עד מוצ"ש
+    sum = p.packageDeal;
+    i = (counted.length > 2 && voucherDow(counted[2]) === 6) ? 3 : 2;
+  }
+  while (i < counted.length) {
+    if (voucherDow(counted[i]) === 5 && i + 1 < counted.length) { sum += p.weekend; i += 2; continue; }
+    sum += night(counted[i]); i++;
+  }
+  return sum;
+}
+// חג ממש (לא חול המועד ולא קיץ) מתומחר כסופ"ש — כמו בלוח הניהול
+function voucherHolidayIsPriced(ds) {
+  const n = voucherHolidayName(ds, []);
+  return !!n && n.indexOf("חול המועד") === -1 && n.indexOf("בין הזמנים") === -1;
+}
+
+function voucherStatus(v, bookings, today) {
+  const mine = (bookings || []).filter(function(b) {
+    return b.status !== "cancelled" && voucherNormalizeCode(b.voucherCode) === v.code;
+  });
+  const done = mine.filter(function(b) { return b.status !== "pending"; })[0];
+  if (done) return { status: "redeemed", bookingId: done.id };
+  if (v.cancelled) return { status: "cancelled" };
+  if (mine.length) return { status: "reserved", bookingId: mine[0].id };
+  if (v.expiresOn && today > v.expiresOn) return { status: "expired" };
+  return { status: "active" };
+}
+
+// הבדיקה עצמה. פונקציה טהורה: v=שובר (או null), req={checkin,checkout,total,bookingId},
+// ctx={today, bookings, periods, prices}.
+// hard=true ⇒ אי אפשר לעקוף (לא קיים / בוטל / כבר בשימוש). שאר השגיאות — המנהל רשאי לאשר עם סיבה.
+function voucherEvaluate(v, req, ctx) {
+  const out = { ok: false, hard: false, errors: [], value: 0 };
+  const fail = function(code, msg, hard) { out.errors.push({ code: code, msg: msg }); if (hard) out.hard = true; };
+  if (!v) { fail("notfound", "לא נמצא שובר עם הקוד הזה. כדאי לבדוק שהוקלד נכון.", true); return out; }
+
+  const bookings = ctx.bookings || [];
+  const mineId = String(req.bookingId || "");
+  const attached = !!mineId && bookings.some(function(b) {
+    return String(b.id) === mineId && voucherNormalizeCode(b.voucherCode) === v.code;
+  });
+  const others = bookings.filter(function(b) {
+    return b.status !== "cancelled" && String(b.id) !== mineId && voucherNormalizeCode(b.voucherCode) === v.code;
+  });
+  if (v.cancelled) fail("cancelled", "השובר בוטל.", true);
+  if (others.length) fail("used", "השובר כבר משויך להזמנה אחרת.", true);
+
+  const hasDates = DATE_RE.test(req.checkin || "") && DATE_RE.test(req.checkout || "") && req.checkout > req.checkin;
+  const byBooking = v.expiryApplies === "booking" || v.expiryApplies === "both";
+  const byStay = v.expiryApplies !== "booking";
+  // תוקף לפי מועד ההזמנה — לא נבדק שוב על הזמנה שהשובר כבר שמור בה
+  if (v.expiresOn && !attached && ctx.today > v.expiresOn)
+    fail("expired", "השובר פג תוקף ב-" + voucherShortDate(v.expiresOn) + (byBooking ? " (אפשר היה להזמין רק עד תאריך זה)." : "."));
+  if (!hasDates) { fail("nodates", "בחרו תאריכי כניסה ויציאה כדי לבדוק התאמה."); return out; }
+
+  const stay = voucherStay(req.checkin, req.checkout);
+  const n = stay.counted.length;
+  const lastNight = stay.occupied[stay.occupied.length - 1];
+  if (v.expiresOn && byStay && lastNight > v.expiresOn)
+    fail("expiry_stay", "השובר תקף לאירוח עד " + voucherShortDate(v.expiresOn) + ", והתאריכים שנבחרו חורגים מזה.");
+
+  // "מקסימום X ימים לפני": אי אפשר לתפוס תאריך רחוק עם שובר. 0 = בלי הגבלה.
+  if (v.maxDaysBefore > 0 && dsToRd(req.checkin) - dsToRd(ctx.today) > v.maxDaysBefore)
+    fail("too_early", "את השובר אפשר לממש לכל היותר " + v.maxDaysBefore + " ימים לפני הכניסה. לתאריך הזה אפשר להזמין החל מ-" + voucherShortDate(voucherAddDays(req.checkin, -v.maxDaysBefore)) + ".");
+
+  if (v.type !== "amount" && n !== v.nights)
+    fail("nights", "השובר הוא ל" + (v.nights === 1 ? "לילה אחד" : "-" + v.nights + " לילות") + ", ובהזמנה " + (n === 1 ? "לילה אחד" : n + " לילות") + ".");
+
+  if (v.dayType === "weekday") {
+    const bad = stay.counted.filter(function(ds) { const d = voucherDow(ds); return d === 5 || d === 6; });
+    if (bad.length) fail("daytype", "השובר תקף לאמצע שבוע בלבד, וההזמנה כוללת סוף שבוע (" + bad.map(voucherShortDate).join(", ") + ").");
+  } else if (v.dayType === "weekend") {
+    const hasFriday = stay.counted.some(function(ds) { return voucherDow(ds) === 5; });
+    const bad = stay.counted.filter(function(ds) { const d = voucherDow(ds); return !(d === 5 || d === 6 || (d === 4 && hasFriday)); });
+    if (bad.length) fail("daytype", "השובר תקף לסוף שבוע בלבד, וההזמנה כוללת ימי חול (" + bad.map(voucherShortDate).join(", ") + ").");
+  }
+
+  if (!v.includeHolidays) {
+    const hits = [];
+    stay.occupied.forEach(function(ds) {
+      const name = voucherHolidayName(ds, ctx.periods);
+      if (name) hits.push(voucherShortDate(ds) + " " + name);
+    });
+    if (hits.length) fail("holiday", "השובר לא כולל חופשות וחגים: " + hits.slice(0, 4).join(", ") + (hits.length > 4 ? " ועוד" : "") + ".");
+  }
+
+  const total = Math.max(0, Number(req.total) || 0);
+  let value;
+  if (v.type === "amount") value = v.amount;
+  else {
+    value = voucherLodgingValue(stay.counted, ctx.prices);
+    if (n > v.nights && n > 0) value = Math.round(value * v.nights / n); // חריגה שאושרה: מכסה רק את חלקו
+  }
+  out.value = total ? Math.min(value, total) : value;
+  out.ok = out.errors.length === 0;
+  return out;
+}
+
+// קלט מלוח הניהול ⇒ רשומת שובר תקינה, או שגיאה ברורה.
+function voucherSanitize(input) {
+  const x = input || {};
+  const text = function(s, max) { return String(s === undefined || s === null ? "" : s).trim().slice(0, max); };
+  const type = ["nights", "amount", "package"].indexOf(x.type) !== -1 ? x.type : "nights";
+  const v = {
+    type: type,
+    nights: type === "amount" ? 0 : Math.floor(Number(x.nights) || 0),
+    amount: type === "amount" ? Math.round(Number(x.amount) || 0) : 0,
+    title: text(x.title, 120),
+    dayType: ["weekday", "weekend", "any"].indexOf(x.dayType) !== -1 ? x.dayType : "any",
+    includeHolidays: x.includeHolidays === true,
+    expiresOn: text(x.expiresOn, 10),
+    expiryApplies: ["stay", "booking", "both"].indexOf(x.expiryApplies) !== -1 ? x.expiryApplies : "stay",
+    buyerName: text(x.buyerName, 80),
+    buyerPhone: text(x.buyerPhone, 30),
+    recipientName: text(x.recipientName, 80),
+    dedication: text(x.dedication, 300),
+    pricePaid: Math.max(0, Math.round(Number(x.pricePaid) || 0)),
+    notes: text(x.notes, 300),
+    maxDaysBefore: Math.min(730, Math.max(0, Math.floor(Number(x.maxDaysBefore) || 0)))
+  };
+  if (type !== "amount" && (v.nights < 1 || v.nights > 14)) throw new Error("מספר הלילות צריך להיות בין 1 ל-14");
+  if (type === "amount" && v.amount < 1) throw new Error("חסר סכום לשובר");
+  if (type === "package" && !v.title) throw new Error("חסר שם לחבילה");
+  if (v.expiresOn && !DATE_RE.test(v.expiresOn)) throw new Error("תאריך תפוגה לא תקין");
+  return v;
+}
+
+function voucherToday() { return Utilities.formatDate(new Date(), "Asia/Jerusalem", "yyyy-MM-dd"); }
+
+function voucherSheet() {
+  const sheet = getOrCreateSheet(VOUCHERS_SHEET);
+  if (sheet.getMaxColumns() < VOUCHER_HEADERS.length)
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), VOUCHER_HEADERS.length - sheet.getMaxColumns());
+  return sheet;
+}
+
+function readVouchers() {
+  const rows = voucherSheet().getDataRange().getValues();
+  if (rows.length <= 1) return [];
+  const headers = rows[0];
+  return rows.slice(1).filter(hasValue).map(function(r) {
+    const v = {};
+    headers.forEach(function(h, i) { v[h] = r[i] instanceof Date ? Utilities.formatDate(r[i], "Asia/Jerusalem", "yyyy-MM-dd") : String(r[i]); });
+    v.nights = Number(v.nights) || 0;
+    v.amount = Number(v.amount) || 0;
+    v.pricePaid = Number(v.pricePaid) || 0;
+    v.maxDaysBefore = Number(v.maxDaysBefore) || 0;
+    v.includeHolidays = v.includeHolidays === "true";
+    v.cancelled = v.cancelled === "true";
+    return v;
+  });
+}
+
+// שורה אחת, כטקסט (@) — אחרת Sheets הופך תאריך ל-Date ומוחק 0 מוביל בטלפון
+function writeVoucherRow(rowNumber, v) {
+  const sheet = voucherSheet();
+  if (sheet.getLastRow() === 0) sheet.getRange(1, 1, 1, VOUCHER_HEADERS.length).setValues([VOUCHER_HEADERS]);
+  const target = rowNumber || sheet.getLastRow() + 1;
+  const range = sheet.getRange(target, 1, 1, VOUCHER_HEADERS.length);
+  range.setNumberFormat("@");
+  range.setValues([VOUCHER_HEADERS.map(function(h) { return cellSafe(String(v[h] === undefined || v[h] === null ? "" : v[h])); })]);
+  SpreadsheetApp.flush();
+}
+
+function voucherRowNumber(code) {
+  const sheet = voucherSheet();
+  const last = sheet.getLastRow();
+  if (last <= 1) return 0;
+  const codes = sheet.getRange(2, 1, last - 1, 1).getValues();
+  for (let i = 0; i < codes.length; i++) if (String(codes[i][0]) === code) return i + 2;
+  return 0;
+}
+
+function newVoucherCode(existing) {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const hex = Utilities.getUuid().replace(/-/g, "").slice(16) + Utilities.getUuid().replace(/-/g, "");
+    let s = "";
+    for (let i = 0; i < 8; i++) s += VOUCHER_ALPHABET.charAt(parseInt(hex.substr(i * 2 + 16, 2), 16) % VOUCHER_ALPHABET.length);
+    const code = "SH-" + s.slice(0, 4) + "-" + s.slice(4);
+    if (!existing[code]) return code;
+  }
+  throw new Error("לא הצלחתי ליצור קוד ייחודי");
+}
+
+function getVouchers() {
+  const bookings = getBookings(), today = voucherToday();
+  const list = readVouchers().map(function(v) {
+    const s = voucherStatus(v, bookings, today);
+    v.status = s.status;
+    v.bookingId = s.bookingId || "";
+    return v;
+  });
+  return { ok: true, vouchers: list, periods: voucherPeriods() };
+}
+
+function saveVoucher(input) {
+  const v = voucherSanitize(input);
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) throw new Error("הגיליון תפוס — נסו שוב");
+  try {
+    const existing = {};
+    readVouchers().forEach(function(x) { existing[x.code] = x; });
+    let code = voucherNormalizeCode(input.code), row = 0;
+    if (code) {
+      if (!existing[code]) throw new Error("השובר לא נמצא");
+      row = voucherRowNumber(code);
+      v.cancelled = existing[code].cancelled;
+      v.createdAt = existing[code].createdAt;
+    } else {
+      code = newVoucherCode(existing);
+      v.cancelled = false;
+      v.createdAt = voucherToday();
+    }
+    v.code = code;
+    writeVoucherRow(row, v);
+    v.status = voucherStatus(v, getBookings(), voucherToday()).status;
+    return { ok: true, voucher: v };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function setVoucherCancelled(code, cancelled) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) throw new Error("הגיליון תפוס — נסו שוב");
+  try {
+    const c = voucherNormalizeCode(code);
+    const v = readVouchers().filter(function(x) { return x.code === c; })[0];
+    if (!v) throw new Error("השובר לא נמצא");
+    if (cancelled && voucherStatus(v, getBookings(), voucherToday()).status === "redeemed")
+      throw new Error("השובר כבר מומש — קודם צריך להסיר אותו מההזמנה");
+    v.cancelled = cancelled;
+    writeVoucherRow(voucherRowNumber(c), v);
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// תקופות חסומות ידניות: [{from,to,name}] — נשמרות בלשונית "תבניות" תחת voucher_periods
+function voucherPeriods() {
+  try {
+    const a = JSON.parse(getTemplates().voucher_periods || "[]");
+    return Array.isArray(a) ? a : [];
+  } catch (e) { return []; }
+}
+
+function voucherPrices() {
+  const out = { weekday: VOUCHER_DEFAULT_PRICES.weekday, weekend: VOUCHER_DEFAULT_PRICES.weekend, packageDeal: VOUCHER_DEFAULT_PRICES.packageDeal };
+  try {
+    const p = JSON.parse(getTemplates().shirat_prices || "{}");
+    Object.keys(out).forEach(function(k) { if (Number(p[k]) > 0) out[k] = Number(p[k]); });
+  } catch (e) {}
+  return out;
+}
+
+// בדיקת שובר מול תאריכים. admin=false (הטופס הציבורי) — בלי שמות, טלפונים והערות.
+function checkVoucher(req, admin) {
+  const code = voucherNormalizeCode(req.code);
+  const v = code ? readVouchers().filter(function(x) { return x.code === code; })[0] || null : null;
+  const bookings = getBookings(), today = voucherToday();
+  const res = voucherEvaluate(v, {
+    checkin: req.checkin, checkout: req.checkout, total: req.total,
+    bookingId: admin ? req.bookingId : ""
+  }, { today: today, bookings: bookings, periods: voucherPeriods(), prices: voucherPrices() });
+  res.found = !!v;
+  if (v) {
+    res.voucher = { code: v.code, type: v.type, nights: v.nights, amount: v.amount, title: v.title, dayType: v.dayType,
+      includeHolidays: v.includeHolidays, expiresOn: v.expiresOn, expiryApplies: v.expiryApplies, maxDaysBefore: v.maxDaysBefore,
+      status: voucherStatus(v, bookings, today).status };
+    if (admin) { res.voucher.recipientName = v.recipientName; res.voucher.buyerName = v.buyerName; res.voucher.notes = v.notes; }
+  }
+  return res;
+}
+
+// חסימה שאי אפשר לעקוף, לפני כתיבת הזמנה מלוח הניהול. "" = מותר.
+function voucherHardError(b) {
+  if (!b.voucherCode || b.status === "cancelled") return "";
+  const code = voucherNormalizeCode(b.voucherCode);
+  const v = code ? readVouchers().filter(function(x) { return x.code === code; })[0] || null : null;
+  const res = voucherEvaluate(v, { bookingId: b.id }, { today: voucherToday(), bookings: getBookings() });
+  if (!res.hard) return "";
+  return res.errors.filter(function(e) { return e.code !== "nodates" && e.code !== "expired"; })
+    .map(function(e) { return e.msg; }).join(" ");
+}
+
 function getOrCreateSheet(name) {
   const ss = SpreadsheetApp.openById(SHEET_ID);
   return ss.getSheetByName(name) || ss.insertSheet(name);
@@ -1347,6 +1714,7 @@ function saveAll(bookingsRaw) {
   const bookings = dedupeById(bookingsRaw);
   const sheet = SpreadsheetApp.openById(SHEET_ID).getSheetByName(SHEET_NAME);
   const headers = BOOKING_HEADERS;
+  ensureBookingColumns(sheet);
   const before = sheet.getLastRow();
 
   // כתיבה אחת (setValues) במקום appendRow בלולאה. appendRow תלוי ב"שורה האחרונה"
@@ -1370,6 +1738,7 @@ function saveAll(bookingsRaw) {
 function addBooking(b) {
   const sheet = SpreadsheetApp.openById(SHEET_ID).getSheetByName(SHEET_NAME);
   const headers = BOOKING_HEADERS;
+  ensureBookingColumns(sheet);
   if (sheet.getLastRow() === 0) sheet.appendRow(headers);
   sheet.appendRow(headers.map(function(h) {
     if (h === "phone" && b[h]) return cellSafe(String(b[h]));
@@ -1407,6 +1776,13 @@ function addPublicBooking(b) {
   try {
     const conflict = findDateConflict(b);
     if (conflict) return { ok: false, reason: conflict };
+    if (b.voucherCode) {
+      const check = checkVoucher({ code: b.voucherCode, checkin: b.checkin, checkout: b.checkout, total: b.total }, false);
+      if (!check.ok) return { ok: false, reason: "voucher", errors: check.errors };
+      b.voucherCode = check.voucher.code;
+      b.voucherValue = check.value;
+      b.total = Math.max(0, (Number(b.total) || 0) - check.value);   // total = מה שנשאר לשלם
+    }
     addBooking(b);
     SpreadsheetApp.flush();
   } finally {
@@ -1415,7 +1791,8 @@ function addPublicBooking(b) {
   let emailSent = true;
   try {
     notifyOwner({ name: b.name, phone: b.phone, email: b.email || "לא הוזן", checkin: b.checkin,
-      checkout: b.checkout, nights: b.nights, guests: b.guests, total: b.total, notes: b.notes || "", bookingId: b.id });
+      checkout: b.checkout, nights: b.nights, guests: b.guests, total: b.total,
+      notes: (b.voucherCode ? "🎁 שובר מתנה " + b.voucherCode + " — כוסו ₪" + b.voucherValue + ". " : "") + (b.notes || ""), bookingId: b.id });
   } catch (err) {
     emailSent = false;
     Logger.log("addPublicBooking notify #" + b.id + ": " + err);

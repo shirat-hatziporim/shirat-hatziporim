@@ -125,6 +125,16 @@ textarea{resize:vertical;min-height:70px;direction:rtl;}
 
 .error-msg{color:#c62828;font-size:12px;margin-top:4px;display:none;}
 
+/* שובר מתנה */
+.voucher-row{display:flex;gap:8px;}
+.voucher-row input{flex:1;min-width:0;font-size:1rem;text-transform:uppercase;text-align:left;}
+.voucher-row button{min-height:44px;padding:0 18px;border:none;border-radius:10px;background:var(--dark);color:var(--gold);font:700 .9rem 'Heebo',sans-serif;cursor:pointer;}
+.voucher-result{margin-top:10px;border-radius:12px;padding:10px 14px;font-size:.85rem;line-height:1.7;background:#f8f4ec;border:1.5px solid var(--border);}
+.voucher-result.ok{background:#e8f5e9;border-color:#a5d6a7;}
+.voucher-result.bad{background:#fce4ec;border-color:#ef9a9a;}
+.voucher-result ul{padding-inline-start:18px;color:#b71c1c;}
+.voucher-result:empty{display:none;}
+
 /* legend */
 .legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;}
 .legend-item{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);}
@@ -197,6 +207,17 @@ textarea{resize:vertical;min-height:70px;direction:rtl;}
   <!-- מחיר -->
   <div class="price-box" id="priceBox" style="display:none;">
     <div id="priceRows"></div>
+    <div id="voucherPrice"></div>
+  </div>
+
+  <!-- שובר מתנה -->
+  <div class="card">
+    <label class="card-title" for="voucherCode">🎁 יש לכם שובר מתנה?</label>
+    <div class="voucher-row">
+      <input type="text" id="voucherCode" dir="ltr" placeholder="SH-XXXX-XXXX" autocomplete="off" autocapitalize="characters" oninput="refreshVoucher()">
+      <button type="button" onclick="refreshVoucher(true)">בדיקה</button>
+    </div>
+    <div id="voucherResult" class="voucher-result" role="status"></div>
   </div>
 
   <!-- פרטים -->
@@ -753,9 +774,80 @@ function calcPrice(){
   document.getElementById("priceBox")._total=total;
   document.getElementById("priceBox")._nights=nights;
   document.getElementById("priceBox")._roomLabel=roomLabel||(nights===1?"לילה אחד":`${nights} לילות`);
+  refreshVoucher();
 }
 
-function hidePrice(){ document.getElementById("priceBox").style.display="none"; }
+function hidePrice(){ document.getElementById("priceBox").style.display="none"; refreshVoucher(); }
+
+// ── שובר מתנה ── כל כללי ההתאמה בשרת (checkVoucher); כאן רק מציגים את התשובה.
+let voucherState = { key:"", res:null, error:false };
+let voucherTimer = null;
+function voucherNorm(code){
+  let s=String(code||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
+  if(s.indexOf("SH")===0) s=s.slice(2);
+  return s.length===8 ? "SH-"+s.slice(0,4)+"-"+s.slice(4) : "";
+}
+function voucherRequest(){
+  const ci=document.getElementById("checkin").value, co=document.getElementById("checkout").value;
+  const dates=!!(ci&&co&&co>ci);
+  return { code:voucherNorm(document.getElementById("voucherCode").value),
+    checkin:dates?ci:"", checkout:dates?co:"", total:dates?(document.getElementById("priceBox")._total||0):0 };
+}
+function refreshVoucher(force){
+  const req=voucherRequest(), key=JSON.stringify(req);
+  if(!force && key===voucherState.key){ renderVoucher(); return; }
+  clearTimeout(voucherTimer);
+  voucherState={ key:key, res:null, error:false };
+  renderVoucher();
+  if(!req.code){
+    if(force) document.getElementById("voucherResult").textContent="הקוד לא שלם. הוא נראה כך: SH-XXXX-XXXX";
+    return;
+  }
+  voucherTimer=setTimeout(async ()=>{
+    try{
+      const r=await api({action:"checkVoucher", data:JSON.stringify(req)}, 30000);
+      if(!r || !Array.isArray(r.errors)) throw new Error("bad response");
+      if(voucherState.key!==key) return;
+      voucherState.res=r;
+    }catch(e){
+      if(voucherState.key!==key) return;
+      voucherState.error=true;
+    }
+    renderVoucher();
+  }, 500);
+}
+function escText(s){ const d=document.createElement("div"); d.textContent=String(s||""); return d.innerHTML; }
+function voucherSummary(v){
+  const what = v.type==="amount" ? "שובר בשווי ₪"+Number(v.amount).toLocaleString()
+    : (v.type==="package" ? v.title+" · " : "") + (v.nights===1?"לילה אחד":v.nights+" לילות")+" לזוג";
+  const days = v.dayType==="weekday" ? "אמצע שבוע (ראשון עד חמישי)" : v.dayType==="weekend" ? "סוף שבוע (חמישי עד מוצ\"ש)" : "כל ימות השבוע";
+  const until = v.expiresOn ? "בתוקף " + (v.expiryApplies==="booking"?"להזמנה":v.expiryApplies==="both"?"להזמנה ולאירוח":"לאירוח") + " עד " + fd(v.expiresOn) : "ללא תאריך תפוגה";
+  const status = {active:"פעיל",reserved:"שמור להזמנה",redeemed:"מומש",expired:"פג תוקף",cancelled:"מבוטל"}[v.status]||"";
+  return "<div><strong>"+escText(what)+"</strong> · "+status+"</div><div>ימים: "+days+"</div><div>"
+    +(v.includeHolidays?"כולל חופשות וחגים":"לא כולל חופשות, חגים ובין הזמנים")+"</div><div>"+until+"</div>"
+    +(v.maxDaysBefore ? "<div>מימוש לכל היותר "+Number(v.maxDaysBefore)+" ימים לפני הכניסה</div>" : "");
+}
+function renderVoucher(){
+  const box=document.getElementById("voucherResult"), price=document.getElementById("voucherPrice");
+  const typed=document.getElementById("voucherCode").value.trim(), req=voucherRequest(), r=voucherState.res;
+  price.innerHTML="";
+  box.className="voucher-result";
+  if(!typed || !req.code){ box.innerHTML=""; return; }
+  if(voucherState.error){ box.className="voucher-result bad"; box.textContent="לא הצלחנו לבדוק את השובר. לחצו \"בדיקה\" לניסיון נוסף."; return; }
+  if(!r){ box.textContent="⏳ בודקים את השובר..."; return; }
+  const summary=r.voucher?voucherSummary(r.voucher):"";
+  const waitingForDates=!r.hard && r.errors.length===1 && r.errors[0].code==="nodates";
+  if(waitingForDates){ box.innerHTML="<strong>🎁 השובר נמצא. בחרו תאריכים כדי לבדוק התאמה.</strong>"+summary; return; }
+  if(!r.ok){
+    box.className="voucher-result bad";
+    box.innerHTML="<strong>❌ השובר לא מתאים להזמנה</strong><ul>"+r.errors.map(e=>"<li>"+escText(e.msg)+"</li>").join("")+"</ul>"+summary;
+    return;
+  }
+  box.className="voucher-result ok";
+  box.innerHTML="<strong>✅ השובר מתאים לתאריכים שבחרתם</strong>"+summary;
+  price.innerHTML='<div class="price-row"><span class="price-label">🎁 שובר מתנה</span><span>-₪'+r.value.toLocaleString()+'</span></div>'
+    +'<div class="price-row total"><span class="price-label">נשאר לתשלום</span><span class="price-total">₪'+Math.max(0,req.total-r.value).toLocaleString()+'</span></div>';
+}
 function showDateError(msg){ const e=document.getElementById("dateError"); e.textContent=msg; e.style.display="block"; }
 function hideDateError(){ document.getElementById("dateError").style.display="none"; }
 
@@ -792,6 +884,15 @@ async function submitBooking(){
     alert("אחד מהתאריכים שבחרת חסום. אנא בחר תאריכים אחרים.");
     return;
   }
+  // שובר: אם הוקלד קוד — חייב להיות בדוק ומתאים, אחרת האורח יחשוב שהוא נספר
+  let voucherCode="";
+  if(document.getElementById("voucherCode").value.trim()){
+    const vr=voucherState.res;
+    if(!voucherRequest().code){ alert("קוד השובר לא שלם. תקנו אותו, או מחקו אותו כדי להזמין בלי שובר."); return; }
+    if(!vr){ alert("השובר עדיין בבדיקה. נסו שוב בעוד כמה שניות."); refreshVoucher(voucherState.error); return; }
+    if(!vr.ok){ alert(vr.errors.map(e=>e.msg).join("\n")+"\n\nמחקו את קוד השובר כדי להזמין בלי שובר, או התקשרו 050-4103353."); return; }
+    voucherCode=vr.voucher.code;
+  }
   const btn=document.getElementById("submitBtn");
   btn.disabled=true; btn.textContent="שולח...";
   const pb=document.getElementById("priceBox");
@@ -813,6 +914,7 @@ async function submitBooking(){
     notes,
     discount:0,
     source:"online",
+    voucherCode,
   };
   const slowTimer=setTimeout(()=>{ btn.textContent="עוד רגע... שומרים את ההזמנה"; }, 6000);
   const resetBtn=()=>{ clearTimeout(slowTimer); btn.disabled=false; btn.textContent="שלח בקשת הזמנה ✦"; };
@@ -823,6 +925,12 @@ async function submitBooking(){
       resetBtn();
       alert("מצטערים, התאריכים שבחרת כבר תפוסים. אנא בחרו תאריכים אחרים.");
       loadData();
+      return;
+    }
+    if(r && r.ok===false && r.reason==="voucher"){
+      resetBtn();
+      alert((r.errors||[]).map(e=>e.msg).join("\n")||"השובר לא אושר.");
+      refreshVoucher(true);
       return;
     }
     if(!r || r.ok!==true) throw new Error((r&&(r.error||r.reason))||"failed");
