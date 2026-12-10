@@ -6,6 +6,7 @@
   var h = R.createElement;
   var useState = R.useState, useEffect = R.useEffect, useRef = R.useRef;
   var BOOKING_URL = "https://shirat-hatziporim.github.io/shirat-hatziporim/booking.html";
+  var NO_TRANSFER = "השובר אישי ואינו ניתן להעברה";
 
   // המפתח מצורף לבקשה אוטומטית ע"י ה-hook שבראש shirat-hatziporim.html
   function call(params, timeoutMs) {
@@ -124,6 +125,7 @@
       + ".row{display:flex;justify-content:space-between;gap:12px;padding:9px 4px;border-top:1px solid #eadfc8;font-size:14px;text-align:right}"
       + ".row span{color:#7a6a58;flex-shrink:0}.row strong{text-align:left}"
       + ".code{margin:16px auto 6px;display:inline-block;border:2px dashed #b8955a;border-radius:10px;padding:10px 22px;font-size:24px;font-weight:800;letter-spacing:2px;direction:ltr;background:#fff}"
+      + ".personal{font-size:14px;font-weight:700;color:#2a241c;margin-top:2px}"
       + ".how{font-size:13px;color:#6a5e50;line-height:1.8;margin-top:8px}.how a{color:#6a4e18;overflow-wrap:anywhere}"
       + ".foot{text-align:center;font-size:12px;color:#7a6a58;padding:4px 16px 18px;line-height:1.7}"
       + ".bar{max-width:620px;margin:0 auto 12px;display:flex;gap:8px;justify-content:center}"
@@ -144,6 +146,7 @@
       + row("תוקף", expiryText(v))
       + row("מתי מזמינים", advanceText(v))
       + "<div class='code'>" + esc(v.code) + "</div>"
+      + "<div class='personal'>" + NO_TRANSFER + "</div>"
       + "<p class='how'>למימוש: בוחרים תאריכים ומזינים את הקוד<br><a href='" + BOOKING_URL + "'>" + BOOKING_URL + "</a><br>או מתקשרים <bdi dir='ltr'>050-4103353</bdi></p>"
       + "</div><p class='foot'>"
       + (v.type === "amount" ? "" : "השובר מכסה לינה לזוג. תוספת מיטה, יציאה ביום ראשון ותוספת בין הזמנים בתשלום נפרד.<br>")
@@ -232,6 +235,7 @@
       x.fillStyle = "#2a241c"; x.fillText(v.code, MID, y + 30);
       x.direction = "rtl";
       y += 136;
+      para(NO_TRANSFER, "700 30px " + SANS, "#2a241c", 46, 10);
       para("למימוש: בוחרים תאריכים ומזינים את הקוד", "400 28px " + SANS, "#6a5e50", 46);
       para("או מתקשרים \u2066050-4103353\u2069", "400 28px " + SANS, "#6a5e50", 46, 28);
       x.strokeStyle = "#d4b483"; x.lineWidth = 3; x.strokeRect(28, top + 28, W - 56, y - top - 28);
@@ -252,7 +256,7 @@
 
   // פרטי השובר שמצורפים להודעת הוואטסאפ מתחת לברכה
   function detailsText(v) {
-    return "🎁 שובר מתנה — צימר שירת הציפורים, מיצד\n" + whatText(v) + "\n" + daysText(v) + "\n" + holidaysText(v) + "\n" + expiryText(v) + "\n" + advanceText(v)
+    return "🎁 שובר מתנה — צימר שירת הציפורים, מיצד\n" + whatText(v) + "\n" + daysText(v) + "\n" + holidaysText(v) + "\n" + expiryText(v) + "\n" + advanceText(v) + "\n" + NO_TRANSFER
       + "\n\nקוד השובר: " + v.code + "\nלהזמנה: " + BOOKING_URL;
   }
 

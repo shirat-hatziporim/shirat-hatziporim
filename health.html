@@ -1032,6 +1032,7 @@ async function checkVouchers(g){
     const gs = (await req("Code.gs")).text.replace(/\r\n/g,"\n");
     const admin = (await req(APP)).text, pub = (await req("booking.html")).text, mod = await req("vouchers.js");
     chk(g, "vouchers.js נטען ומחובר ללוח הניהול", mod.code===200 && admin.indexOf('src="vouchers.js')!==-1 && admin.indexOf("window.VouchersView")!==-1 && admin.indexOf("window.VoucherField")!==-1);
+    chk(g, "שובר — כתוב שאינו ניתן להעברה (הדפסה, תמונה, טקסט ומייל)", (mod.text.match(/NO_TRANSFER/g)||[]).length >= 4 && mod.text.indexOf("אינו ניתן להעברה")!==-1 && gs.indexOf("אינו ניתן להעברה")!==-1);
     chk(g, "הטופס הציבורי בודק שובר בשרת ושולח את הקוד עם ההזמנה", pub.indexOf('action:"checkVoucher"')!==-1 && /source:"online",\s*voucherCode,/.test(pub));
     chk(g, "Code.gs — רק checkVoucher ציבורי (לא רשימה / יצירה / ביטול)", /checkVoucher: 1/.test(gs) && !/(getVouchers|saveVoucher|setVoucherCancelled|deleteVoucher): 1/.test(gs));
     chk(g, "Code.gs — השרת בודק את השובר גם בשמירת ההזמנה", /reason: "voucher"/.test(gs) && /voucherHardError\(b\)/.test(gs));
