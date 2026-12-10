@@ -153,13 +153,87 @@
     w.document.write(voucherHtml(v));
     w.document.close();
   }
-  function shareVoucher(v) {
-    var text = "🎁 שובר מתנה — צימר שירת הציפורים, מיצד\n"
-      + (v.recipientName ? "לכבוד " + v.recipientName + "\n" : "")
-      + (v.dedication ? v.dedication + "\n" : "")
-      + "\n" + whatText(v) + "\n" + daysText(v) + "\n" + holidaysText(v) + "\n" + expiryText(v) + "\n" + advanceText(v)
+  // פרטי השובר שמצורפים להודעת הוואטסאפ מתחת לברכה
+  function detailsText(v) {
+    return "🎁 שובר מתנה — צימר שירת הציפורים, מיצד\n" + whatText(v) + "\n" + daysText(v) + "\n" + holidaysText(v) + "\n" + expiryText(v) + "\n" + advanceText(v)
       + "\n\nקוד השובר: " + v.code + "\nלהזמנה: " + BOOKING_URL;
-    window.open("https://api.whatsapp.com/send?text=" + encodeURIComponent(text), "_blank");
+  }
+
+  // ── חלון שליחה: וואטסאפ או מייל, עם ברכה מוכנה או טקסט חופשי ──
+  var GREETINGS = [
+    ["gift", "מתנה", "קיבלתם מתנה! חופשה רגועה ומפנקת בצימר שירת הציפורים. תיהנו ותנוחו."],
+    ["mazal", "מזל טוב", "מזל טוב! באהבה רבה, מתנה קטנה כדי שתוכלו לנוח, להתחדש ולהתפנק."],
+    ["anniversary", "יום נישואין", "מזל טוב ליום הנישואין! שתזכו לעוד שנים רבות של אושר ושמחה יחד."],
+    ["birth", "אחרי לידה", "מזל טוב להולדת התינוק! מגיעה לכם מנוחה אמיתית, להתאושש ולאגור כוחות."],
+    ["thanks", "תודה", "תודה מכל הלב! רצינו להעניק לכם כמה רגעים של שקט ופינוק."],
+    ["own", "טקסט משלי", ""]
+  ];
+  function greetingText(v, id) {
+    if (id === "own") return "";
+    var body = id === "dedication" ? v.dedication : GREETINGS.filter(function (g) { return g[0] === id; })[0][2];
+    return (v.recipientName ? "שלום " + v.recipientName + ",\n" : "") + body + (v.buyerName ? "\nבאהבה, " + v.buyerName : "");
+  }
+  function waNumber(p) {
+    var d = String(p || "").replace(/\D/g, "");
+    if (!d) return "";
+    if (d.indexOf("00") === 0) d = d.slice(2);
+    if (d.indexOf("972") === 0) d = d.slice(3);
+    return "972" + d.replace(/^0+/, "");
+  }
+  // POST ולא JSONP: ברכה בעברית ארוכה מדי לכתובת URL (כמו בשליחת קבצים למתעניינים)
+  function post(payload) {
+    return fetch(window.SCRIPT_URL, { method: "POST", body: JSON.stringify(Object.assign({ key: window.getAdminKey() }, payload)) })
+      .then(function (r) { return r.json(); }, function () { throw new Error("אין תקשורת עם השרת"); })
+      .then(function (d) { if (!d || !d.ok) throw new Error((d && d.error) || "השליחה נכשלה"); return d; });
+  }
+
+  function SendVoucher(props) {
+    var v = props.voucher;
+    var chS = useState("whatsapp"), channel = chS[0], setChannel = chS[1];
+    var first = v.dedication ? "dedication" : "gift";
+    var grS = useState(first), greeting = grS[0], setGreeting = grS[1];
+    var msgS = useState(function () { return greetingText(v, first); }), message = msgS[0], setMessage = msgS[1];
+    var phS = useState(""), phone = phS[0], setPhone = phS[1];
+    var emS = useState(""), email = emS[0], setEmail = emS[1];
+    var sjS = useState("קיבלתם שובר מתנה לצימר שירת הציפורים 🎁"), subject = sjS[0], setSubject = sjS[1];
+    var stS = useState({ text: "", bad: false }), status = stS[0], setStatus = stS[1];
+    var busyS = useState(false), busy = busyS[0], setBusy = busyS[1];
+
+    function pick(id) { setGreeting(id); setMessage(greetingText(v, id)); }
+    function sendWa() {
+      var n = waNumber(phone);
+      var text = (message.trim() ? message.trim() + "\n\n" : "") + detailsText(v);
+      window.open("https://api.whatsapp.com/send?" + (n ? "phone=" + n + "&" : "") + "text=" + encodeURIComponent(text), "_blank");
+    }
+    function sendEmail() {
+      var to = email.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) { setStatus({ text: "כתבו כתובת מייל תקינה", bad: true }); return; }
+      setBusy(true); setStatus({ text: "שולח…", bad: false });
+      post({ action: "sendVoucherEmail", code: v.code, to: to, subject: subject, message: message })
+        .then(function () { setStatus({ text: "✅ המייל נשלח אל " + to, bad: false }); })
+        .catch(function (e) { setStatus({ text: "❌ לא נשלח: " + e.message, bad: true }); })
+        .then(function () { setBusy(false); });
+    }
+    var options = (v.dedication ? [["dedication", "ההקדשה מהשובר"]] : []).concat(GREETINGS);
+    return modal("שליחת שובר " + v.code, props.onClose, h("div", null,
+      choice([["whatsapp", "💬 וואטסאפ"], ["email", "✉️ מייל"]], channel, function (c) { setChannel(c); setStatus({ text: "", bad: false }); }),
+      channel === "whatsapp"
+        ? field("טלפון לשליחה (אם ריק, בוחרים איש קשר בוואטסאפ)", h("input", { type: "tel", dir: "ltr", style: inputStyle, value: phone, onChange: function (e) { setPhone(e.target.value); } }))
+        : h("div", null,
+            field("כתובת מייל", h("input", { type: "email", dir: "ltr", style: inputStyle, value: email, onChange: function (e) { setEmail(e.target.value); } })),
+            field("נושא המייל", h("input", { style: inputStyle, value: subject, maxLength: 150, onChange: function (e) { setSubject(e.target.value); } }))),
+      h("div", { style: { fontSize: 12, color: "#7a6a58", marginBottom: 4, fontWeight: 600 } }, "ברכה מוכנה"),
+      choice(options.map(function (g) { return [g[0], g[1]]; }), greeting, pick),
+      field("הטקסט שיישלח (אפשר לערוך)", h("textarea", { style: Object.assign({}, inputStyle, { minHeight: 120 }), maxLength: 1500, value: message, onChange: function (e) { setMessage(e.target.value); } })),
+      h("p", { style: { fontSize: 13, color: "#6a5e50", marginBottom: 12, lineHeight: 1.6 } },
+        channel === "email" ? "מתחת לטקסט יופיע השובר המעוצב עם הקוד וכפתור להזמנה. המייל נשלח מהמייל של הצימר."
+          : "מתחת לטקסט יצורפו פרטי השובר, הקוד וקישור להזמנה. וואטסאפ ייפתח ושם לוחצים \"שלח\"."),
+      status.text ? h("div", { role: "status", style: { fontWeight: 700, marginBottom: 10, color: status.bad ? "#c62828" : "#2e7d32" } }, status.text) : null,
+      h("div", { style: { display: "flex", gap: 10, flexWrap: "wrap" } },
+        channel === "whatsapp"
+          ? h("button", { type: "button", onClick: sendWa, style: btn("#2e7d32", "#fff") }, "פתיחה בוואטסאפ")
+          : h("button", { type: "button", disabled: busy, onClick: sendEmail, style: btn("#1a1a2e", "#fff", busy ? { opacity: .5 } : {}) }, "שליחת המייל"),
+        h("button", { type: "button", onClick: props.onClose, style: btn("#f0eee8", "#555") }, "סגירה"))));
   }
 
   // ── טופס יצירה / עריכה ──
@@ -288,6 +362,7 @@
     var formS = useState(null), form = formS[0], setForm = formS[1]; // null | {voucher}
     var perS = useState(false), showPeriods = perS[0], setShowPeriods = perS[1];
     var newS = useState(""), created = newS[0], setCreated = newS[1];
+    var sendS = useState(null), sending = sendS[0], setSending = sendS[1];
 
     function load() {
       setErr("");
@@ -302,12 +377,13 @@
     // כפתור "חזרה" בנייד סוגר את החלון הפתוח (נקרא מ-onPop בלוח הניהול)
     useEffect(function () {
       window.__voucherBack = function () {
+        if (sending) { setSending(null); return true; }
         if (form) { setForm(null); return true; }
         if (showPeriods) { setShowPeriods(false); return true; }
         return false;
       };
       return function () { window.__voucherBack = null; };
-    }, [form, showPeriods]);
+    }, [form, showPeriods, sending]);
 
     function bookingName(id) {
       var b = (props.bookings || []).filter(function (x) { return String(x.id) === String(id); })[0];
@@ -352,13 +428,14 @@
             v.notes ? h("div", null, "הערה: " + v.notes) : null),
           h("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 } },
             h("button", { type: "button", onClick: function () { printVoucher(v); }, style: btn("#f8f4ec", "#5a4030") }, "🖨 הצגה והדפסה"),
-            h("button", { type: "button", onClick: function () { shareVoucher(v); }, style: btn("#e8f5e9", "#2e7d32") }, "💬 וואטסאפ"),
+            v.status === "cancelled" ? null : h("button", { type: "button", onClick: function () { setSending(v); }, style: btn("#e8f5e9", "#2e7d32") }, "📤 שליחה"),
             h("button", { type: "button", onClick: function () { setForm({ voucher: v }); }, style: btn("#f0eee8", "#555") }, "✏️ עריכה"),
             v.status === "redeemed" ? null : h("button", { type: "button", onClick: function () { toggleCancel(v); }, style: btn("#fce4ec", "#c62828") }, v.cancelled ? "שחזור" : "ביטול שובר")));
       }),
       form ? h(VoucherForm, { voucher: form.voucher, onClose: function () { setForm(null); }, onSaved: function (v, isNew) {
-        setForm(null); if (isNew) { setCreated(v.code); setFilter("all"); setQ(""); } load();
+        setForm(null); if (isNew) { setCreated(v.code); setFilter("all"); setQ(""); setSending(v); } load();
       } }) : null,
+      sending ? h(SendVoucher, { key: sending.code, voucher: sending, onClose: function () { setSending(null); } }) : null,
       showPeriods ? h(Periods, { periods: data.periods || [], onClose: function () { setShowPeriods(false); }, onChange: function (p) { setData(Object.assign({}, data, { periods: p })); } }) : null);
   }
 

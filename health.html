@@ -1030,6 +1030,7 @@ async function checkVouchers(g){
     chk(g, "הטופס הציבורי בודק שובר בשרת ושולח את הקוד עם ההזמנה", pub.indexOf('action:"checkVoucher"')!==-1 && /source:"online",\s*voucherCode,/.test(pub));
     chk(g, "Code.gs — רק checkVoucher ציבורי (לא רשימה / יצירה / ביטול)", /checkVoucher: 1/.test(gs) && !/(getVouchers|saveVoucher|setVoucherCancelled): 1/.test(gs));
     chk(g, "Code.gs — השרת בודק את השובר גם בשמירת ההזמנה", /reason: "voucher"/.test(gs) && /voucherHardError\(b\)/.test(gs));
+    chk(g, "שליחת שובר במייל — רק ב-POST עם מפתח, ובוואטסאפ עם ברכה", /body\.action === "sendVoucherEmail"/.test(gs) && !/sendVoucherEmail: 1/.test(gs) && mod.text.indexOf('action: "sendVoucherEmail"')!==-1 && mod.text.indexOf("GREETINGS")!==-1);
     // סימולציה: מנוע הבדיקה עצמו, מתוך המקור
     const cut = (from, to) => gs.slice(gs.indexOf(from), gs.indexOf(to));
     const E = new Function("const DATE_RE=/^\\d{4}-\\d{2}-\\d{2}$/;"
