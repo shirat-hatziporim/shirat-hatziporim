@@ -8,7 +8,7 @@
   var BOOKING_URL = "https://shirat-hatziporim.github.io/shirat-hatziporim/booking.html";
 
   // המפתח מצורף לבקשה אוטומטית ע"י ה-hook שבראש shirat-hatziporim.html
-  function call(params) {
+  function call(params, timeoutMs) {
     return new Promise(function (resolve, reject) {
       var cb = "cb_v_" + Math.random().toString(36).slice(2);
       var s = document.createElement("script");
@@ -24,7 +24,7 @@
       }
       window[cb] = function (d) { finish(null, d); };
       s.onerror = function () { finish(new Error("אין תקשורת עם השרת")); };
-      setTimeout(function () { finish(new Error("השרת לא הגיב בזמן")); }, 30000);
+      setTimeout(function () { finish(new Error("השרת לא הגיב בזמן")); }, timeoutMs || 30000);
       var qs = Object.keys(params).map(function (k) { return k + "=" + encodeURIComponent(params[k]); }).join("&");
       s.src = window.SCRIPT_URL + "?" + qs + "&callback=" + cb + "&t=" + Date.now() + "&authuser=0";
       document.head.appendChild(s);
@@ -366,15 +366,20 @@
     var newS = useState(""), created = newS[0], setCreated = newS[1];
     var sendS = useState(null), sending = sendS[0], setSending = sendS[1];
 
-    function load() {
-      setErr("");
-      call({ action: "getVouchers" })
+    // מדי פעם בקשה אל Apps Script נתקעת ולא חוזרת, והבאה אחריה עונה תוך שניות — לכן מנסים עד 3 פעמים.
+    // רק לקריאה; פעולות שכותבות לא חוזרות אוטומטית.
+    function fetchList(retries) {
+      call({ action: "getVouchers" }, 15000)
         .then(function (r) {
           if (!r || !Array.isArray(r.vouchers)) throw new Error("השרת עוד לא מכיר שוברים");
           setData(r);
         })
-        .catch(function (e) { setErr(e.message); });
+        .catch(function (e) {
+          if (retries > 0 && /לא הגיב|אין תקשורת/.test(e.message)) fetchList(retries - 1);
+          else setErr(e.message + ". לחצו על \"רענון\".");
+        });
     }
+    function load() { setErr(""); fetchList(2); }
     useEffect(load, []);
     // כפתור "חזרה" בנייד סוגר את החלון הפתוח (נקרא מ-onPop בלוח הניהול)
     useEffect(function () {
@@ -399,9 +404,11 @@
 
     function remove(v) {
       if (!window.confirm("למחוק לצמיתות את השובר " + v.code + (v.recipientName ? " (" + v.recipientName + ")" : "") + "?\nאי אפשר לשחזר אחרי המחיקה.")) return;
+      // מסירים מהרשימה מיד — השרת לוקח כמה שניות. אם המחיקה נכשלה, הטעינה מחדש מחזירה את השובר.
+      setData(function (d) { return Object.assign({}, d, { vouchers: d.vouchers.filter(function (x) { return x.code !== v.code; }) }); });
       call({ action: "deleteVoucher", code: v.code })
         .then(function (r) { if (!r || !r.ok) throw new Error("השרת עוד לא תומך במחיקה — נסו שוב בעוד דקה"); load(); })
-        .catch(function (e) { alert(e.message); });
+        .catch(function (e) { alert("לא התקבל אישור למחיקה: " + e.message); load(); });
     }
 
     var all = data ? data.vouchers.slice().reverse() : [];
