@@ -102,7 +102,7 @@
   }
   function voucherHtml(v) {
     var logo = new URL("icon-512.png", window.location.href).href;
-    var view = new URL("voucher-view.jpg", window.location.href).href;
+    var view = new URL("voucher-view-2.jpg", window.location.href).href;
     var row = function (k, val) { return "<div class='row'><span>" + k + "</span><strong>" + esc(val) + "</strong></div>"; };
     return "<!DOCTYPE html><html lang='he' dir='rtl'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
       + "<title>שובר מתנה " + esc(v.code) + "</title>"

@@ -1331,7 +1331,7 @@ function createDailyTrigger() {
 // משחררים את השובר לבד, ואין שני מקורות אמת שיכולים להתפצל.
 // כל כללי הבדיקה נמצאים כאן בלבד (voucherEvaluate) — גם לוח הניהול וגם הטופס הציבורי שואלים את השרת.
 const VOUCHERS_SHEET = "שוברים";
-const VOUCHER_VIEW_URL = "https://shirat-hatziporim.github.io/shirat-hatziporim/voucher-view.jpg";
+const VOUCHER_VIEW_URL = "https://shirat-hatziporim.github.io/shirat-hatziporim/voucher-view-2.jpg";
 const VOUCHER_HEADERS = ["code","type","nights","amount","title","dayType","includeHolidays","expiresOn",
   "expiryApplies","buyerName","buyerPhone","recipientName","dedication","pricePaid","notes","cancelled","createdAt","maxDaysBefore"];
 const VOUCHER_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // בלי O/0, I/1, L — קל להקריא בטלפון
