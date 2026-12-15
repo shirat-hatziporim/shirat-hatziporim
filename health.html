@@ -171,7 +171,7 @@ async function checkPage(g){
         : "2 בסיס + עד 2 תוספת = 4");
   // ── כתובת אתר הצימר: עברה ל-Netlify ב-15.11.2026 (במקום site123) ──
   chk(g, "לוח הניהול — תבנית המתעניינים מפנה לאתר החדש",
-      src.indexOf("אתר הצימר: https://shirat-hatziporim.netlify.app/")!==-1 && src.indexOf("https://639885bfa3564.site123.me")===-1,
+      src.indexOf("אתר הצימר: https://shirathatziporim.com/")!==-1 && src.indexOf("https://639885bfa3564.site123.me")===-1,
       "כתובת האתר הישן (site123) עדיין מופיעה בלוח הניהול");
   chk(g, "לוח הניהול — תבנית ישנה ששמורה בדפדפן עוברת לכתובת החדשה",
       src.indexOf("OLD_SITE_RE")!==-1 && src.indexOf(".replace(OLD_SITE_RE, SITE_URL_NEW)")!==-1,
@@ -457,7 +457,7 @@ async function checkBackend(g){
         && html.indexOf("תוספת יציאה ראשון")!==-1 && html.indexOf("תוספת מיטות")!==-1,
         "וידוא שהמחיקה לא בלעה שורות מחירון נוספות");
     chk(g, "מייל מתעניינים — קישור לאתר החדש (15.11.2026)",
-        html.indexOf("https://shirat-hatziporim.netlify.app/")!==-1 && html.indexOf("site123")===-1,
+        html.indexOf("https://shirathatziporim.com/")!==-1 && html.indexOf("site123")===-1,
         html.indexOf("site123")!==-1 ? "המייל החי עדיין מפנה לאתר הישן — צריך לפרוס את Code.gs" : ms+"ms");
     chk(g, "מייל מתעניינים — יציאה במוצאי שבת (שעה וחצי לאחר צאת השבת)",
         html.indexOf("צאת השבת")!==-1 && html.indexOf("שעה וחצי")!==-1,
