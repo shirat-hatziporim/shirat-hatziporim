@@ -281,6 +281,10 @@ textarea{resize:vertical;min-height:70px;direction:rtl;}
       <li><strong>פחות מ-48 שעות</strong>, אי הגעה או עזיבה מוקדמת: תשלום מלא.</li>
     </ul>
     <p style="margin:.75rem 0 0;font-size:13px;color:#666;line-height:1.7;">אם נצליח להשכיר את התאריך מחדש, נחזיר את דמי הביטול. במקרים חריגים כמו מחלה עם אישור רפואי, מילואים או אבל, נשמח להתחשב.</p>
+    <label style="display:flex;align-items:center;gap:10px;min-height:44px;margin-top:.5rem;font-size:15px;font-weight:700;color:var(--dark);cursor:pointer;">
+      <input type="checkbox" id="cancelAgree" style="width:22px;height:22px;flex-shrink:0;">
+      <span>קראתי ואני מסכים/ה למדיניות הביטולים *</span>
+    </label>
   </div>
 
   <button class="btn-submit" id="submitBtn" onclick="submitBooking()">
@@ -874,6 +878,7 @@ async function submitBooking(){
   if(!phone){alert("נא להזין טלפון");return;}
   if(!checkin||!checkout){alert("נא לבחור תאריכי כניסה ויציאה");return;}
   if(checkout<=checkin){alert("תאריך יציאה חייב להיות אחרי כניסה");return;}
+  if(!document.getElementById("cancelAgree").checked){alert("נא לאשר את מדיניות הביטולים לפני שליחת הבקשה");document.getElementById("cancelPolicy").scrollIntoView({behavior:"smooth",block:"center"});return;}
   if(availState!=="ok"){
     alert(availState==="loading" ? "רגע, התאריכים הפנויים עדיין נטענים. נסו שוב בעוד כמה שניות." : "לא הצלחנו לבדוק זמינות. לחצו \"נסו שוב\" מתחת ללוח, או התקשרו 050-4103353.");
     if(availState==="error") loadData();
