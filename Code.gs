@@ -1042,8 +1042,7 @@ function buildConfirmBody(b) {
         + "<p style='margin:0 0 4px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>10 ימים ומעלה לפני ההגעה: ביטול ללא עלות והחזר מלא</p>"
         + "<p style='margin:0 0 4px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>4 עד 9 ימים לפני ההגעה: דמי ביטול 25%, או העברה לתאריך אחר ללא עלות (בכפוף לזמינות)</p>"
         + "<p style='margin:0 0 4px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>48 עד 72 שעות לפני ההגעה: דמי ביטול 50%</p>"
-        + "<p style='margin:0 0 8px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>פחות מ-48 שעות, אי הגעה או עזיבה מוקדמת: תשלום מלא</p>"
-        + "<p style='margin:0;font-size:13px;color:#666;font-family:Arial,sans-serif;'>אם נצליח להשכיר את התאריך מחדש, נחזיר את דמי הביטול. במקרים חריגים (מחלה עם אישור רפואי, מילואים, אבל) נשמח להתחשב.</p>",
+        + "<p style='margin:0;font-size:14px;color:#444;font-family:Arial,sans-serif;'>פחות מ-48 שעות, אי הגעה או עזיבה מוקדמת: תשלום מלא</p>",
         "#c8860a"
       )
     + bx(
