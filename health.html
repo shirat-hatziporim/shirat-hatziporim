@@ -560,8 +560,8 @@ async function checkBackend(g){
         html.indexOf("15:00")!==-1 && html.indexOf("11:00")!==-1,
         html.indexOf("15:00")===-1 ? "חסרה 15:00 במייל האישור — צריך לתקן ב-Code.gs ולפרוס מחדש"
           : (html.indexOf("11:00")===-1 ? "חסרה 11:00 במייל האישור — צריך לתקן ב-Code.gs ולפרוס מחדש" : ms+"ms"));
-    chk(g, "מייל אישור — מדיניות ביטולים (10 ימים, 25%, 50%, תשלום מלא)",
-        ["מדיניות ביטולים","10 ימים ומעלה","25%","50%","תשלום מלא"].every(function(x){return html.indexOf(x)!==-1;}),
+    chk(g, "מייל אישור — מדיניות ביטולים (קישור לתנאים באתר)",
+        ["מדיניות ביטולים","#faq-cancel"].every(function(x){return html.indexOf(x)!==-1;}),
         "חסרה מדיניות הביטולים במייל האישור — צריך לתקן ב-Code.gs ולפרוס מחדש");
     chk(g, "מייל אישור — יציאה במוצאי שבת (שעה וחצי לאחר צאת השבת)",
         html.indexOf("צאת השבת")!==-1 && html.indexOf("שעה וחצי")!==-1,
@@ -902,7 +902,7 @@ async function checkAssets(g, src){
           "ה-ICS חייב לדרוש טוקן מ-Script Properties ולייצא תאריכים בלבד");
     } catch(e){ row(g, "warn", "🛡️ Code.gs — בדיקת זמינות בשרת", e.message); }
     chk(g, "טופס ההזמנה — מדיניות ביטולים עם תיבת אישור חובה",
-        r.text.indexOf('id="cancelPolicy"')!==-1 && r.text.indexOf('id="cancelAgree"')!==-1 && r.text.indexOf('getElementById("cancelAgree").checked')!==-1,
+        r.text.indexOf('id="cancelPolicy"')!==-1 && r.text.indexOf('id="cancelAgree"')!==-1 && r.text.indexOf('<details')!==-1 && r.text.indexOf('getElementById("cancelAgree").checked')!==-1,
         "חסרה מדיניות הביטולים או תיבת האישור ב-booking.html");
     // ── מינימום 2 לילות בוטל 26.8.2026 — ניתן להזמין לילה אחד בכל יום ──
     chk(g, "טופס ההזמנה — אין חסימת מינימום לילות",

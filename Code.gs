@@ -1038,12 +1038,8 @@ function buildConfirmBody(b) {
         "#5a9e4f"
       )
     + bx(
-        "<p style='margin:0 0 8px;font-size:14px;color:#222;font-weight:700;font-family:Arial,sans-serif;'>&#x1F4CB; מדיניות ביטולים</p>"
-        + "<p style='margin:0 0 8px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>אנחנו מבינים שלפעמים התוכניות משתנות, ולכן השארנו לכם גמישות:</p>"
-        + "<p style='margin:0 0 4px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>10 ימים ומעלה לפני ההגעה: ביטול ללא עלות והחזר מלא</p>"
-        + "<p style='margin:0 0 4px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>4 עד 9 ימים לפני ההגעה: דמי ביטול 25%, או העברה לתאריך אחר ללא עלות (בכפוף לזמינות)</p>"
-        + "<p style='margin:0 0 4px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>48 עד 72 שעות לפני ההגעה: דמי ביטול 50%</p>"
-        + "<p style='margin:0;font-size:14px;color:#444;font-family:Arial,sans-serif;'>פחות מ-48 שעות, אי הגעה או עזיבה מוקדמת: תשלום מלא</p>",
+        "<p style='margin:0 0 6px;font-size:14px;color:#222;font-weight:700;font-family:Arial,sans-serif;'>&#x1F4CB; מדיניות ביטולים</p>"
+        + "<p style='margin:0;font-size:14px;color:#444;font-family:Arial,sans-serif;'><a href='https://shirathatziporim.com/#faq-cancel' style='color:#3d7a33;font-weight:700;'>לצפייה בתנאי הביטול</a></p>",
         "#5a9e4f"
       )
     + bx(
