@@ -904,6 +904,11 @@ async function checkAssets(g, src){
     chk(g, "טופס ההזמנה — מדיניות ביטולים עם תיבת אישור חובה",
         r.text.indexOf('id="cancelPolicy"')!==-1 && r.text.indexOf('id="cancelAgree"')!==-1 && r.text.indexOf('<details')!==-1 && r.text.indexOf('getElementById("cancelAgree").checked')!==-1,
         "חסרה מדיניות הביטולים או תיבת האישור ב-booking.html");
+    // ── מקור הגעה (20.12.2026) — "איך שמעתם עלינו?" נשמר בהערות ההזמנה ──
+    chk(g, "טופס ההזמנה — שאלת \"איך שמעתם עלינו?\" נשמרת בהערות",
+        r.text.indexOf('id="heardFrom"')!==-1 && r.text.indexOf('getElementById("heardFrom").value')!==-1
+        && r.text.indexOf("איך שמעו עלינו: ")!==-1,
+        "חסרה שאלת מקור ההגעה בטופס, או שהתשובה לא נכנסת להערות");
     // ── מינימום 2 לילות בוטל 26.8.2026 — ניתן להזמין לילה אחד בכל יום ──
     chk(g, "טופס ההזמנה — אין חסימת מינימום לילות",
         r.text.indexOf("מינימום 2 לילות")===-1 && r.text.indexOf("nights<2")===-1

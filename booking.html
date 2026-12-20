@@ -261,6 +261,20 @@ textarea{resize:vertical;min-height:70px;direction:rtl;}
       <input type="hidden" id="roomType" value="standard">
     </div>
     <div class="field">
+      <label>איך שמעתם עלינו?</label>
+      <select id="heardFrom">
+        <option value="">בחרו (לא חובה)</option>
+        <option value="גוגל">גוגל</option>
+        <option value="אתר צימרים">אתר צימרים</option>
+        <option value="המלצה מחברים או משפחה">המלצה מחברים או משפחה</option>
+        <option value="היינו כבר בצימר">היינו כבר בצימר</option>
+        <option value="וואטסאפ או קבוצה קהילתית">וואטסאפ או קבוצה קהילתית</option>
+        <option value="עלון או מודעה">עלון או מודעה</option>
+        <option value="שובר מתנה">שובר מתנה</option>
+        <option value="אחר">אחר</option>
+      </select>
+    </div>
+    <div class="field">
       <label>הערות מיוחדות</label>
       <textarea id="guestNotes" placeholder="אלרגיות, בקשות מיוחדות, מיטת תינוק..."></textarea>
     </div>
@@ -920,7 +934,10 @@ async function submitBooking(){
   const babies=parseInt(document.getElementById("babyCount").value)||0;
   const roomLabel=pb._roomLabel||`${nights} לילות`;
   const email=document.getElementById("guestEmail").value.trim();
-  const notes=document.getElementById("guestNotes").value.trim();
+  const guestNotes=document.getElementById("guestNotes").value.trim();
+  // מקור הגעה — נשמר בהערות, כי השרת מתעד source="online" בכל הזמנה מהטופס
+  const heardFrom=document.getElementById("heardFrom").value;
+  const notes=[guestNotes, heardFrom?("איך שמעו עלינו: "+heardFrom):""].filter(Boolean).join("\n");
   const b={
     id:Date.now(),
     name,phone,email,
