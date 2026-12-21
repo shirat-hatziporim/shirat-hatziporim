@@ -2846,6 +2846,20 @@ function CalendarView({
 }
 
 // ── Main App ──
+// טיוטת שידור נשמרת בדפדפן, כדי שיציאה מהמסך לא תמחק נושא וטקסט (בקשת יעקב 21.12.2026)
+function draftGet(key, fallback) {
+  try {
+    const v = localStorage.getItem("shirat_draft_" + key);
+    return v === null ? fallback : v;
+  } catch (e) {
+    return fallback;
+  }
+}
+function draftSet(key, value) {
+  try {
+    localStorage.setItem("shirat_draft_" + key, value);
+  } catch (e) {}
+}
 function App() {
   const [auth, setAuth] = useState(true);
   const [bookings, setBookings] = useState([]);
@@ -2923,10 +2937,12 @@ function App() {
     notes: ""
   });
   const [broadcastOpen, setBroadcastOpen] = useState(false);
-  const [broadcastMsg, setBroadcastMsg] = useState("");
+  const [broadcastMsg, setBroadcastMsg] = useState(() => draftGet("gc_msg", ""));
+  React.useEffect(() => draftSet("gc_msg", broadcastMsg), [broadcastMsg]);
   // שידור לאורחים עם קובץ מצורף (12.9.2026) — אותו מנגנון כמו במתעניינים
   const [gcFile, setGcFile] = useState(null);
-  const [gcSubject, setGcSubject] = useState("שירת הציפורים — עדכון מיוחד");
+  const [gcSubject, setGcSubject] = useState(() => draftGet("gc_subject", "שירת הציפורים — עדכון מיוחד"));
+  React.useEffect(() => draftSet("gc_subject", gcSubject), [gcSubject]);
   const [gcSkipLeads, setGcSkipLeads] = useState(true);
   const [gcStatus, setGcStatus] = useState("");
   const [gcBusy, setGcBusy] = useState(false);
@@ -3263,7 +3279,8 @@ function App() {
   const [leadSearch, setLeadSearch] = useState("");
   // שליחת קובץ למתעניינים (מייל ישיר מהשרת)
   const [bulkFile, setBulkFile] = useState(null);
-  const [bulkSubject, setBulkSubject] = useState("מידע על צימר שירת הציפורים");
+  const [bulkSubject, setBulkSubject] = useState(() => draftGet("bulk_subject", "מידע על צימר שירת הציפורים"));
+  React.useEffect(() => draftSet("bulk_subject", bulkSubject), [bulkSubject]);
   const [bulkStatus, setBulkStatus] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
   // טען מתעניינים מ-Sheets
@@ -10713,6 +10730,8 @@ https://metzad.net/?review=recu7R502ndpO8cas
               }
             }), /*#__PURE__*/_jsx("textarea", {
               id: "bulkFreeText",
+              defaultValue: draftGet("bulk_msg", ""),
+              onInput: e => draftSet("bulk_msg", e.target.value),
               placeholder: "כתוב הודעה לשליחה במייל או ב-WhatsApp לכל המתעניינים...",
               style: {
                 width: "100%",

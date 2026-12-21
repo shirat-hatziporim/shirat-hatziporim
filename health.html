@@ -232,6 +232,11 @@ async function checkPage(g){
   chk(g, "מייל אישור — SCRIPT_URL נגיש (window.SCRIPT_URL)",
       src.indexOf("window.SCRIPT_URL = SCRIPT_URL")!==-1 && src.indexOf('window.SCRIPT_URL+"?action=sendConfirm')!==-1,
       'sendConfirmationEmail בסקריפט נפרד — חייב window.SCRIPT_URL, אחרת ReferenceError ושליחת מייל האישור נכשלת');
+  chk(g, "שידור — נושא וטקסט נשמרים כטיוטה בדפדפן (מתעניינים ואורחים)",
+      src.indexOf("function draftGet(key, fallback)")!==-1
+      && src.indexOf('draftSet("bulk_msg"')!==-1 && src.indexOf('draftSet("bulk_subject"')!==-1
+      && src.indexOf('draftSet("gc_msg"')!==-1 && src.indexOf('draftSet("gc_subject"')!==-1,
+      "יציאה מהמסך לא מוחקת את הנוסח (בקשת יעקב 21.12.2026)");
   // ── מייל עם קובץ לכל המתעניינים (11.9.2026) ──
   chk(g, "מתעניינים — אפשר לצרף קובץ למייל (bulkFileInput)",
       src.indexOf('id: "bulkFileInput"')!==-1 && src.indexOf('type: "file"')!==-1
