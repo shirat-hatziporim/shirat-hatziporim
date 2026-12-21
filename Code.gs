@@ -1340,10 +1340,10 @@ function buildReviewHtml(b) {
 }
 
 function buildInquiryHtml() {
-  const features = "<p style='margin:0 0 7px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F6C1; חדר שינה מרווח &#8212; מיטה זוגית נוחה במיוחד, ארון גדול וג&#39;קוזי זוגי מפנק (1.20 &times; 1.80 מ&#39;)</p>"
+  const features = "<p style='margin:0 0 7px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F6C1; חדר שינה מרווח &#8212; מיטה זוגית נוחה במיוחד (מיטה יהודית), ארון גדול וג&#39;קוזי זוגי מפנק (1.20 &times; 1.80 מ&#39;)</p>"
     + "<p style='margin:0 0 7px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F6BF; חדר רחצה נוסף עם מקלחון מסאז&#39; יוקרתי</p>"
     + "<p style='margin:0 0 7px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F6CB; סלון מרווח &#8212; ספה נפתחת למיטה זוגית, שולחן וכיסאות</p>"
-    + "<p style='margin:0 0 7px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x2615; מטבח מאובזר &#8212; מקרר גדול, כיריים אינדוקציה, תנור, מכונת קפה ומקציף חלב, כלים וסירים בשריים וחלביים, מערכת שמע</p>"
+    + "<p style='margin:0 0 7px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x2615; מטבח מאובזר &#8212; מקרר גדול, כיור כפול, כיריים אינדוקציה, תנור, מכונת קפה ומקציף חלב, כלים וסירים בשריים וחלביים, מערכת שמע</p>"
     + "<p style='margin:0 0 7px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F9FA; מאובזר עד הפרט האחרון &#8212; לול לתינוק, מייבש שיער ומגהץ</p>"
     + "<p style='margin:0 0 7px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F333; חצר פרטית גדולה &#8212; דשא סינטטי, פינת ישיבה, ערסל, מנגל גז ותאורת אווירה</p>"
     + "<p style='margin:0 0 7px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F304; מול הצימר &#8212; מצפה לים המלח עם ספסלים וגינת משחקים לילדים</p>"
