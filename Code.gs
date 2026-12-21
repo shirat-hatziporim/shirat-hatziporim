@@ -312,6 +312,7 @@ const BROADCAST_TTL = 21600;                 // 6 שעות — המקסימום 
 const BROADCAST_MAX_BYTES = 10 * 1024 * 1024;
 const BROADCAST_MAX_BATCH = 20;
 const BOOKING_PAGE_URL = "https://shirat-hatziporim.github.io/shirat-hatziporim/booking.html";
+const SITE_URL = "https://shirathatziporim.com/";
 // ⭐ יומן שידורים קבוע (12.9.2026) — מי קיבל איזה קובץ. הזיכרון של CacheService חי 6 שעות בלבד,
 //   ולכן שליחה מלשונית האורחים יום אחרי שליחה למתעניינים הייתה שולחת שוב למי שחופף.
 //   היומן יושב בגיליון ולכן שורד גם בין מכשירים וגם בין ימים. המפתח הוא הקובץ (שם|גודל),
@@ -510,7 +511,7 @@ function broadcastSend(body) {
         const name = String(names[i] || "").trim();
         const msg = personalize(message, name);
         const html = buildBroadcastHtml(msg, st.mimeType, st.name, imgUrl);
-        const plain = (msg.trim() ? msg.trim() + "\n\n" : "") + FROM_NAME + " | " + HOST_PHONE + "\n" + BOOKING_PAGE_URL;
+        const plain = (msg.trim() ? msg.trim() + "\n\n" : "") + FROM_NAME + " | " + HOST_PHONE + "\n" + BOOKING_PAGE_URL + "\n" + SITE_URL;
         const opts = { htmlBody: html, name: FROM_NAME, replyTo: FROM_EMAIL };
         if (!isImage) opts.attachments = [blob];
         else if (!imgUrl) opts.inlineImages = { broadcastimg: blob };
@@ -584,6 +585,8 @@ function buildBroadcastHtml(message, mimeType, name, imgUrl) {
   const body = "<tr><td style='padding:24px 24px 28px;font-family:Arial,sans-serif;'>"
     + paras + attach
     + "<p style='margin:8px 0 18px;text-align:center;'><a href='" + BOOKING_PAGE_URL + "' style='display:inline-block;background:#2d5a27;color:#fff;text-decoration:none;padding:12px 26px;border-radius:6px;font-size:15px;font-weight:700;font-family:Arial,sans-serif;'>לשליחת בקשת הזמנה</a></p>"
+    // קישור לאתר הצימר (בקשת יעקב 21.12.2026) — על מילים, לא כתובת גלויה
+    + "<p style='margin:0 0 12px;text-align:center;font-family:Arial,sans-serif;'><a href='" + SITE_URL + "' style='color:#2d5a27;font-size:15px;font-weight:700;text-decoration:underline;font-family:Arial,sans-serif;'>לאתר הצימר: תמונות, מחירים ופרטים</a></p>"
     + "<p style='margin:0;font-size:14px;color:#666;text-align:center;font-family:Arial,sans-serif;'>לפרטים והזמנות: <strong>" + HOST_PHONE + "</strong></p>"
     + "</td></tr>";
   // שורת ההסרה — בתחתית המייל, מתחת לפוטר ובאותו רקע (בקשת יעקב 11.9.2026).

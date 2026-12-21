@@ -1017,6 +1017,10 @@ async function checkAssets(g, src){
         && rc.text.indexOf("lh3.googleusercontent.com/d/")!==-1
         && rc.text.indexOf("else if (!imgUrl) opts.inlineImages")!==-1,
         "תמונה מוטמעת (cid) הופיעה שבורה בג'ימייל באנדרואיד");
+    chk(g, "Code.gs — שידור: קישור לאתר הצימר על מילים",
+        rc.text.indexOf('const SITE_URL = "https://shirathatziporim.com/"')!==-1
+        && rc.text.indexOf("לאתר הצימר: תמונות, מחירים ופרטים")!==-1,
+        "בקשת יעקב 21.12.2026 — בלי כתובת גלויה בטקסט");
     chk(g, "Code.gs — {שם} מוחלף לפי נמען, וללא שם לא נשאר פלייסהולדר",
         /function personalize\(text, name\)/.test(rc.text) && rc.text.indexOf("personalize(subject, name)")!==-1,
         "אורח בלי שם יקבל 'שלום,' ולא 'שלום {שם},'");
