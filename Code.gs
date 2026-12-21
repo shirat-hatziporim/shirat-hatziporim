@@ -1213,7 +1213,7 @@ function buildInquiryHtml() {
       )
     + "<p style='font-size:15px;color:#222;font-weight:700;margin:0 0 12px;font-family:Arial,sans-serif;'>&#x2728; מה מחכה לכם בצימר:</p>"
     + bx(features, "#5a9e4f")
-    + "<p style='font-size:15px;color:#222;font-weight:700;margin:0 0 12px;font-family:Arial,sans-serif;'>&#x1F56F; מיועד לשומרי שבת:</p>"
+    + "<p style='font-size:15px;color:#222;font-weight:700;margin:0 0 12px;font-family:Arial,sans-serif;'>&#x1F56F; אבזור מלא לשבת:</p>"
     + bx(shabat, "#1565c0")
     + "<p style='font-size:15px;color:#222;font-weight:700;margin:0 0 12px;font-family:Arial,sans-serif;'>&#x1F4B0; מחירון לזוג:</p>"
     + bx(prices, "#c8860a")
