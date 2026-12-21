@@ -1392,8 +1392,10 @@ function buildInquiryHtml() {
         "<p style='margin:0 0 7px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F4CD; כתובת: <strong>נחל קדם 93, מיצד</strong></p>"
         + "<p style='margin:0 0 7px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F552; שעת כניסה: <strong>15:00</strong> | שעת יציאה: <strong>11:00</strong></p>"
         + "<p style='margin:0 0 7px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F319; במוצאי שבת &ndash; יציאה עד <strong>שעה וחצי לאחר צאת השבת</strong></p>"
-        + "<p style='margin:0 0 7px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F3DE; <a href='https://raw.githubusercontent.com/shirat-hatziporim/shirat-hatziporim/main/%D7%90%D7%98%D7%A8%D7%A7%D7%A6%D7%99%D7%95%D7%AA%20%D7%92%D7%95%D7%A9%20%D7%A2%D7%A6%D7%99%D7%95%D7%9F.pdf' style='color:#2d5a27;font-weight:700;'>קובץ אטרקציות במיצד ובסביבה - לחץ להורדה</a></p>"
-        + "<p style='margin:0 0 7px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x2139; אתר: <a href='https://shirathatziporim.com/' style='color:#1565c0;'>לחץ לצפייה באתר</a></p>"
+        + "<p style='margin:6px 0 9px;font-family:Arial,sans-serif;'>"
+        + "<a href='https://raw.githubusercontent.com/shirat-hatziporim/shirat-hatziporim/main/%D7%90%D7%98%D7%A8%D7%A7%D7%A6%D7%99%D7%95%D7%AA%20%D7%92%D7%95%D7%A9%20%D7%A2%D7%A6%D7%99%D7%95%D7%9F.pdf' style='display:inline-block;background:#ffffff;color:#2d5a27;border:2px solid #2d5a27;text-decoration:none;padding:8px 18px;border-radius:6px;font-size:14px;font-weight:700;font-family:Arial,sans-serif;margin:0 0 6px 6px;'>&#x1F3DE; קובץ אטרקציות להורדה</a>"
+        + "<a href='https://shirathatziporim.com/' style='display:inline-block;background:#ffffff;color:#2d5a27;border:2px solid #2d5a27;text-decoration:none;padding:8px 18px;border-radius:6px;font-size:14px;font-weight:700;font-family:Arial,sans-serif;margin:0 0 6px 6px;'>&#x1F310; לצפייה באתר הצימר</a>"
+        + "</p>"
         + "<p style='margin:0;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F4DE; טלפון: <strong>" + HOST_PHONE + "</strong></p>",
         "#aaa"
       )
