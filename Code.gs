@@ -1339,6 +1339,29 @@ function buildReviewHtml(b) {
   return wrap(hdr("&#x2B50; שמחנו לארח אתכם!") + body + ftr());
 }
 
+// שורת פרטים במייל המתעניינים: אייקון, תווית קטנה וערך מודגש (טבלה — עובד בג'ימייל בטלפון)
+function inqInfoRow(icon, label, valueHtml) {
+  return "<tr><td width='32' valign='top' style='font-size:18px;line-height:22px;padding:0 0 12px;'>" + icon + "</td>"
+    + "<td valign='top' style='padding:0 0 12px;'>"
+    + "<div style='font-size:12px;line-height:16px;color:#8a8577;font-family:Arial,sans-serif;'>" + label + "</div>"
+    + "<div style='font-size:15px;line-height:21px;color:#2b2b2b;font-weight:700;font-family:Arial,sans-serif;'>" + valueHtml + "</div>"
+    + "</td></tr>";
+}
+
+// כפתור משני במייל המתעניינים: כרטיס ירקרק ברוחב מלא, אייקון בעיגול, כותרת ושורת הסבר (משני לכפתור ההזמנה הכהה)
+function inqCardBtn(url, icon, title, sub) {
+  const a = "<a href='" + url + "' style='text-decoration:none;display:block;' dir='rtl'>";
+  return "<table width='100%' cellpadding='0' cellspacing='0' dir='rtl' style='margin:0 0 10px;background:#eef5ea;border:1px solid #cfe0c8;border-radius:12px;'><tr>"
+    + "<td width='40' valign='middle' style='padding:11px 14px 11px 0;'>" + a
+    + "<span style='display:block;width:38px;height:38px;line-height:38px;text-align:center;background:#ffffff;border:1px solid #cfe0c8;border-radius:19px;font-size:19px;'>" + icon + "</span></a></td>"
+    + "<td valign='middle' style='padding:11px 12px 11px 6px;font-family:Arial,sans-serif;text-align:right;'>" + a
+    + "<span style='display:block;font-size:15px;line-height:20px;font-weight:700;color:#2d5a27;'>" + title + "</span>"
+    + "<span style='display:block;font-size:12px;line-height:17px;color:#6b7b66;'>" + sub + "</span></a></td>"
+    + "<td width='22' valign='middle' style='padding:11px 0 11px 14px;'>" + a
+    + "<span style='display:block;font-size:22px;line-height:22px;font-weight:700;color:#2d5a27;text-align:left;'>&#8249;</span></a></td>"
+    + "</tr></table>";
+}
+
 function buildInquiryHtml() {
   const features = "<p style='margin:0 0 7px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F6C1; חדר שינה מרווח &#8212; מיטה זוגית נוחה במיוחד (מיטה יהודית), ארון גדול וג&#39;קוזי זוגי מפנק (1.20 &times; 1.80 מ&#39;)</p>"
     + "<p style='margin:0 0 7px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F6BF; חדר רחצה נוסף עם מקלחון מסאז&#39; יוקרתי</p>"
@@ -1385,19 +1408,20 @@ function buildInquiryHtml() {
     + bx(payments, "#5a9e4f")
     + bx(
         "<p style='margin:0 0 12px;font-size:14px;color:#2d5a27;font-weight:700;font-family:Arial,sans-serif;line-height:1.8;'>&#x1F4AC; נשאר רק לדעת כמה אנשים אתם ולמתי תרצו להגיע - ונשריין לכם את התאריך המתאים!</p>"
-        + "<a href='https://shirat-hatziporim.github.io/shirat-hatziporim/booking.html' style='display:inline-block;background:#2d5a27;color:#fff;text-decoration:none;padding:10px 22px;border-radius:6px;font-size:14px;font-weight:700;font-family:Arial,sans-serif;'>לחץ כאן לשליחת בקשת הזמנה</a>",
+        + "<a href='https://shirat-hatziporim.github.io/shirat-hatziporim/booking.html' style='display:block;background:#2d5a27;color:#ffffff;text-decoration:none;padding:14px 16px;border-radius:10px;font-size:16px;font-weight:700;text-align:center;font-family:Arial,sans-serif;'>&#x1F4C5; לשליחת בקשת הזמנה</a>",
         "#5a9e4f"
       )
     + bx(
-        "<p style='margin:0 0 7px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F4CD; כתובת: <strong>נחל קדם 93, מיצד</strong></p>"
-        + "<p style='margin:0 0 7px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F552; שעת כניסה: <strong>15:00</strong> | שעת יציאה: <strong>11:00</strong></p>"
-        + "<p style='margin:0 0 7px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F319; במוצאי שבת &ndash; יציאה עד <strong>שעה וחצי לאחר צאת השבת</strong></p>"
-        + "<p style='margin:6px 0 9px;font-family:Arial,sans-serif;'>"
-        + "<a href='https://raw.githubusercontent.com/shirat-hatziporim/shirat-hatziporim/main/%D7%90%D7%98%D7%A8%D7%A7%D7%A6%D7%99%D7%95%D7%AA%20%D7%92%D7%95%D7%A9%20%D7%A2%D7%A6%D7%99%D7%95%D7%9F.pdf' style='display:inline-block;background:#ffffff;color:#2d5a27;border:2px solid #2d5a27;text-decoration:none;padding:8px 18px;border-radius:6px;font-size:14px;font-weight:700;font-family:Arial,sans-serif;margin:0 0 6px 6px;'>&#x1F3DE; קובץ אטרקציות להורדה</a>"
-        + "<a href='https://shirathatziporim.com/' style='display:inline-block;background:#ffffff;color:#2d5a27;border:2px solid #2d5a27;text-decoration:none;padding:8px 18px;border-radius:6px;font-size:14px;font-weight:700;font-family:Arial,sans-serif;margin:0 0 6px 6px;'>&#x1F310; לצפייה באתר הצימר</a>"
-        + "</p>"
-        + "<p style='margin:0;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F4DE; טלפון: <strong>" + HOST_PHONE + "</strong></p>",
-        "#aaa"
+        "<table width='100%' cellpadding='0' cellspacing='0' dir='rtl' style='font-family:Arial,sans-serif;'>"
+        + inqInfoRow("&#x1F4CD;", "כתובת", "<a href='https://waze.com/ul?q=%D7%A0%D7%97%D7%9C%20%D7%A7%D7%93%D7%9D%2093%20%D7%9E%D7%99%D7%A6%D7%93&amp;navigate=yes' style='color:#2d5a27;text-decoration:none;'>נחל קדם 93, מיצד</a>")
+        + inqInfoRow("&#x1F552;", "שעות", "כניסה 15:00 &middot; יציאה 11:00")
+        + inqInfoRow("&#x1F319;", "במוצאי שבת", "יציאה עד שעה וחצי לאחר צאת השבת")
+        + inqInfoRow("&#x1F4DE;", "טלפון", "<a href='tel:" + HOST_PHONE.replace(/[^0-9]/g, "") + "' style='color:#2d5a27;text-decoration:none;' dir='ltr'>" + HOST_PHONE + "</a>")
+        + "</table>"
+        + "<div style='height:1px;line-height:1px;font-size:1px;background:#e4dfd3;margin:4px 0 14px;'>&nbsp;</div>"
+        + inqCardBtn("https://raw.githubusercontent.com/shirat-hatziporim/shirat-hatziporim/main/%D7%90%D7%98%D7%A8%D7%A7%D7%A6%D7%99%D7%95%D7%AA%20%D7%92%D7%95%D7%A9%20%D7%A2%D7%A6%D7%99%D7%95%D7%9F.pdf", "&#x1F5FA;", "קובץ אטרקציות", "מקומות לטייל במיצד ובסביבה &middot; PDF")
+        + inqCardBtn(SITE_URL, "&#x1F310;", "אתר הצימר", "תמונות, מחירים ופרטים נוספים"),
+        "#5a9e4f"
       )
     + "<p style='font-size:15px;color:#5a9e4f;font-weight:700;margin:0;text-align:center;font-family:Arial,sans-serif;'>&#x1F426; נשמח לארח אתכם לחוויה מיוחדת ובלתי נשכחת!</p>"
     + "</td></tr>";
