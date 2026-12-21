@@ -904,6 +904,9 @@ async function checkAssets(g, src){
     chk(g, "טופס ההזמנה — מדיניות ביטולים עם תיבת אישור חובה",
         r.text.indexOf('id="cancelPolicy"')!==-1 && r.text.indexOf('id="cancelAgree"')!==-1 && r.text.indexOf('<details')!==-1 && r.text.indexOf('getElementById("cancelAgree").checked')!==-1,
         "חסרה מדיניות הביטולים או תיבת האישור ב-booking.html");
+    chk(g, "טופס ההזמנה — מדיניות ביטולים מקוצרת ל-3 שורות (בלי שלב 50%)",
+        (function(){var m=r.text.match(/id="cancelPolicy"[\s\S]*?<\/ul>/);var b=m?m[0]:"";return (b.match(/<li>/g)||[]).length===3 && b.indexOf("2 עד 9 ימים")!==-1 && b.indexOf("25%")!==-1 && b.indexOf("50%")===-1 && b.indexOf("תשלום מלא")!==-1;})(),
+        "מדיניות הביטולים ב-booking.html אינה בנוסח המקוצר (3 שורות, 2–9 ימים 25%, בלי 50%)");
     // ── מקור הגעה (20.12.2026) — "איך שמעתם עלינו?" נשמר בהערות ההזמנה ──
     chk(g, "טופס ההזמנה — שאלת \"איך שמעתם עלינו?\" נשמרת בהערות",
         r.text.indexOf('id="heardFrom"')!==-1 && r.text.indexOf('getElementById("heardFrom").value')!==-1
