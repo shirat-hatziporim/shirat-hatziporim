@@ -2990,6 +2990,9 @@ function UnifiedBroadcast({
   guests,
   leads,
   isOptedOut,
+  optOuts = [],
+  people = [],
+  onToggleOptOut,
   onClose,
   onHistory,
   busyRef
@@ -3011,6 +3014,8 @@ function UnifiedBroadcast({
   React.useEffect(() => draftSet("ub_l_subject", lSubject), [lSubject]);
   React.useEffect(() => draftSet("ub_l_msg", lMsg), [lMsg]);
   const [status, setStatus] = React.useState("");
+  // ⭐ רשימת "ללא דיוור" (21.12.2026) — מי הסיר את עצמו בקישור ומי סומן ידנית
+  const [showOptList, setShowOptList] = React.useState(false);
   const [busy, setBusyState] = React.useState(false);
   const setBusy = v => {
     if (busyRef) busyRef.current = v;
@@ -3471,8 +3476,123 @@ function UnifiedBroadcast({
           marginTop: 10
         },
         children: "📜 היסטוריית שליחות"
-      })]
+      }), /*#__PURE__*/_jsx("button", {
+        type: "button",
+        id: "ubOptListBtn",
+        onClick: () => setShowOptList(v => !v),
+        style: {
+          ...bS("#fff", "#c62828"),
+          border: "1.5px solid #f3c7cc",
+          fontSize: 12,
+          width: "100%",
+          marginTop: 8
+        },
+        children: (showOptList ? "▲ " : "") + "🚫 ללא דיוור — מי הוסר (" + optOuts.length + ")"
+      }), showOptList && optOutListPanel(optOuts, people, onToggleOptOut, font)]
     })
+  });
+}
+// פאנל רשימת "ללא דיוור". שם הנמען נלקח מההזמנות/האורחים לפי מייל או טלפון (בגיליון יש רק מייל/טלפון).
+const UNSUB_SELF_NOTE = "הסרה עצמית מקישור";
+function optOutDateKey(d) {
+  const m = String(d || "").match(/(\d{1,2})[./](\d{1,2})[./](\d{4})/);
+  return m ? m[3] + String(m[2]).padStart(2, "0") + String(m[1]).padStart(2, "0") : "";
+}
+function optOutRows(optOuts, people) {
+  const byEmail = {}, byPhone = {};
+  (people || []).forEach(p => {
+    if (!p || !p.name) return;
+    const em = String(p.email || "").trim().toLowerCase();
+    const ph = normPhoneOpt(p.phone);
+    if (em && !byEmail[em]) byEmail[em] = p.name;
+    if (ph && !byPhone[ph]) byPhone[ph] = p.name;
+  });
+  return (optOuts || []).map(o => {
+    const email = String(o.email || "").trim().toLowerCase();
+    const phone = normPhoneOpt(o.phone);
+    const self = o.note === UNSUB_SELF_NOTE;
+    return {
+      email,
+      phone,
+      date: o.date || "",
+      self,
+      name: byEmail[email] || byPhone[phone] || (!self && o.note ? o.note : "")
+    };
+  }).sort((a, b) => optOutDateKey(b.date).localeCompare(optOutDateKey(a.date)));
+}
+function optOutListPanel(optOuts, people, onToggleOptOut, font) {
+  const rows = optOutRows(optOuts, people);
+  const selfCount = rows.filter(r => r.self).length;
+  return /*#__PURE__*/_jsxs("div", {
+    id: "ubOptList",
+    style: {
+      marginTop: 10,
+      border: "1px solid #eee3d3",
+      borderRadius: 12,
+      padding: "10px 12px",
+      background: "#fdfbf7",
+      fontFamily: font
+    },
+    children: [/*#__PURE__*/_jsx("div", {
+      style: {
+        fontSize: 12,
+        color: "#7a6a58",
+        marginBottom: 8
+      },
+      children: rows.length ? rows.length + " לא מקבלים מיילים והודעות קבוצתיים · " + selfCount + " הסירו את עצמם בקישור" : "אין אף אחד ברשימת 'ללא דיוור'"
+    }), rows.map((r, i) => /*#__PURE__*/_jsxs("div", {
+      className: "ubOptRow",
+      style: {
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        padding: "7px 0",
+        borderTop: i ? "1px solid #f0e8dc" : "none"
+      },
+      children: [/*#__PURE__*/_jsxs("div", {
+        style: {
+          flex: 1,
+          minWidth: 0
+        },
+        children: [/*#__PURE__*/_jsx("div", {
+          style: {
+            fontSize: 13,
+            fontWeight: 700,
+            color: "#1a1a2e"
+          },
+          children: r.name || r.email || r.phone
+        }), (r.name ? [r.email, r.phone] : [r.email && r.phone ? r.phone : ""]).filter(Boolean).length > 0 && /*#__PURE__*/_jsx("div", {
+          style: {
+            fontSize: 12,
+            color: "#555",
+            direction: "ltr",
+            textAlign: "right",
+            wordBreak: "break-all"
+          },
+          children: (r.name ? [r.email, r.phone] : [r.email && r.phone ? r.phone : ""]).filter(Boolean).join(" · ")
+        }), /*#__PURE__*/_jsx("div", {
+          style: {
+            fontSize: 11,
+            color: r.self ? "#c62828" : "#8a7e6e",
+            marginTop: 1
+          },
+          children: (r.self ? "הסיר את עצמו בקישור" : "סומן ידנית") + (r.date ? " · " + r.date : "")
+        })]
+      }), onToggleOptOut && /*#__PURE__*/_jsx("button", {
+        type: "button",
+        onClick: () => {
+          if (!window.confirm("להחזיר את " + (r.name || r.email || r.phone) + " לרשימת התפוצה?" + (r.self ? "\nשים לב: הוא ביקש בעצמו לא לקבל עדכונים." : ""))) return;
+          onToggleOptOut(r.email, r.name, r.phone);
+        },
+        style: {
+          ...bS("#e8f5e9", "#2e7d32"),
+          fontSize: 11,
+          padding: "4px 9px",
+          whiteSpace: "nowrap"
+        },
+        children: "✉️ החזר"
+      })]
+    }, (r.email || "") + "|" + (r.phone || "") + "|" + i))]
   });
 }
 function App() {
@@ -8743,6 +8863,17 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
       }))),
       leads: inquiryLeads,
       isOptedOut: isOptedOut,
+      optOuts: optOuts,
+      people: bookings.map(b => ({
+        name: b.name,
+        email: b.email,
+        phone: b.phone
+      })).concat(manualGuests.map(mg => ({
+        name: mg.name,
+        email: mg.email,
+        phone: mg.phone
+      }))),
+      onToggleOptOut: toggleOptOut,
       onClose: () => setUbOpen(false),
       onHistory: openBcHistory,
       busyRef: ubBusyRef

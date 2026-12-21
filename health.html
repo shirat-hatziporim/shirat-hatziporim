@@ -335,6 +335,20 @@ async function checkPage(g){
     } catch(e){ detail="שגיאה בהרצה: "+e.message; }
     chk(g, "מייל בלי קובץ — מפתח יומן השידורים (סימולציה)", ok, detail);
   }
+  {
+    let ok=false, detail="";
+    try {
+      const a=src.indexOf('const UNSUB_SELF_NOTE = "הסרה עצמית מקישור";'), b=src.indexOf("function optOutListPanel(");
+      const n=src.slice(src.indexOf("function normPhoneOpt(v)"), src.indexOf("// קישורי הסרה אישיים להודעות WhatsApp"));
+      const F=new Function(n+src.slice(a,b)+"; return optOutRows;")();
+      const rows=F([{email:"",phone:"541112222",date:"20.12.2026",note:"הסרה עצמית מקישור"},{email:"A@x.com",phone:"",date:"21.12.2026",note:"משה"}],
+                   [{name:"רון",email:"",phone:"0541112222"}]);
+      ok = a>-1 && b>a && rows.length===2 && rows[0].email==="a@x.com" && rows[0].name==="משה" && !rows[0].self
+           && rows[1].name==="רון" && rows[1].self && src.indexOf('id: "ubOptListBtn"')!==-1 && src.indexOf("onToggleOptOut: toggleOptOut,")!==-1;
+      detail = ok ? "שם לפי מייל/טלפון, הסרה עצמית מול סימון ידני, החדשים קודם" : JSON.stringify(rows);
+    } catch(e){ detail="שגיאה בהרצה: "+e.message; }
+    chk(g, "מסך משותף — רשימת 'ללא דיוור': מי הסיר את עצמו ומי סומן ידנית (סימולציה)", ok, detail);
+  }
   chk(g, "ללא דיוור — המסך משנה רשומה אחת בשרת (setOptOut) ולא שומר את כל הרשימה",
       src.indexOf("action=setOptOut&email=")!==-1 && src.indexOf("action=saveOptOuts")===-1,
       src.indexOf("action=saveOptOuts")!==-1
