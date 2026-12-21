@@ -586,7 +586,11 @@ function buildBroadcastHtml(message, mimeType, name, imgUrl) {
     + paras + attach
     + "<p style='margin:8px 0 18px;text-align:center;'><a href='" + BOOKING_PAGE_URL + "' style='display:inline-block;background:#2d5a27;color:#fff;text-decoration:none;padding:12px 26px;border-radius:6px;font-size:15px;font-weight:700;font-family:Arial,sans-serif;'>לשליחת בקשת הזמנה</a></p>"
     // קישור לאתר הצימר (בקשת יעקב 21.12.2026) — על מילים, לא כתובת גלויה
-    + "<p style='margin:0 0 12px;text-align:center;font-family:Arial,sans-serif;'><a href='" + SITE_URL + "' style='color:#2d5a27;font-size:15px;font-weight:700;text-decoration:underline;font-family:Arial,sans-serif;'>לאתר הצימר: תמונות, מחירים ופרטים</a></p>"
+    + "<table cellpadding='0' cellspacing='0' align='center' style='margin:0 auto 16px;'><tr><td style='border:1.5px solid #c8a96a;border-radius:10px;background:#faf7f0;'>"
+    + "<a href='" + SITE_URL + "' style='display:block;padding:12px 22px;text-decoration:none;text-align:center;font-family:Arial,sans-serif;'>"
+    + "<span style='display:block;font-size:15px;font-weight:700;color:#2d5a27;'>&#x1F3E1; לאתר הצימר</span>"
+    + "<span style='display:block;font-size:13px;color:#7a6a58;margin-top:3px;'>תמונות, מחירים ופרטים &#x2190;</span>"
+    + "</a></td></tr></table>"
     + "<p style='margin:0;font-size:14px;color:#666;text-align:center;font-family:Arial,sans-serif;'>לפרטים והזמנות: <strong>" + HOST_PHONE + "</strong></p>"
     + "</td></tr>";
   // שורת ההסרה — בתחתית המייל, מתחת לפוטר ובאותו רקע (בקשת יעקב 11.9.2026).
