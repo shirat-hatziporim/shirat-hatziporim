@@ -1049,6 +1049,30 @@ function leadDateKey(d) {
   if (m) return m[3] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[1]).slice(-2);
   return "";
 }
+// ⭐ איחוד כפילויות ברשימת המתעניינים (21.12.2026, בקשת יעקב): בגיליון היו 154 שורות ל-68 אנשים —
+//    אותו מייל/טלפון כמה פעמים, טלפון בכתיבות שונות (052-…, 52…, +972 …). מפתח: מייל באותיות קטנות +
+//    טלפון מנורמל. נשארת השורה הראשונה, עם תאריך הרישום המוקדם מבין הכפולות.
+function leadKey(l) {
+  const em = String(l && l.email || "").trim().toLowerCase();
+  const ph = normPhoneOpt(l && l.phone) || String(l && l.phone || "").replace(/\D/g, "");
+  return em || ph ? em + "|" + ph : "";
+}
+function dedupeLeads(arr) {
+  const out = [], at = new Map();
+  (Array.isArray(arr) ? arr : []).forEach(l => {
+    const k = leadKey(l);
+    if (!k) return;
+    if (!at.has(k)) {
+      at.set(k, out.length);
+      out.push(l);
+      return;
+    }
+    const first = out[at.get(k)];
+    const d1 = leadDateKey(first.date), d2 = leadDateKey(l && l.date);
+    if (d2 && (!d1 || d2 < d1)) out[at.get(k)] = Object.assign({}, first, { date: l.date });
+  });
+  return out;
+}
 // כרטיסי הלשונית: האורחים (בסדר שקיבלו) ואחריהם המתעניינים, החדשים קודם.
 // מתעניין שכבר אורח (אותו מייל או טלפון) לא מקבל כרטיס נפרד — כרטיס האורח מסומן "גם מתעניין".
 // filter: "all" | "guests" | "leads". מחזיר {guests, leads, counts} אחרי חיפוש.
@@ -4071,7 +4095,8 @@ function App() {
     document.head.appendChild(s);
   }
   // רשומה בלי מייל ובלי טלפון היא שורת שרד בגיליון (ראו התקלה מ-12.9.2026) — לא מציגים אותה
-  const cleanLeads = arr => (Array.isArray(arr) ? arr : []).filter(l => String(l && l.email || "").trim() || String(l && l.phone || "").trim());
+  // ⭐ 21.12.2026: גם כפילויות מאוחדות (dedupeLeads) — כל שמירה מהמסך כותבת לגיליון רשימה בלי כפולים
+  const cleanLeads = arr => dedupeLeads((Array.isArray(arr) ? arr : []).filter(l => String(l && l.email || "").trim() || String(l && l.phone || "").trim()));
   const [inquiryLeads, setInquiryLeads] = useState(() => {
     try {
       const s = localStorage.getItem("shirat_leads");
@@ -4190,7 +4215,8 @@ function App() {
   const [showLeads, setShowLeads] = useState(false);
   function addLead(email, phone) {
     if (!email && !phone) return;
-    const exists = inquiryLeads.find(l => l.email === email && l.phone === phone);
+    const nk = leadKey({ email, phone });
+    const exists = inquiryLeads.find(l => leadKey(l) === nk);
     if (exists) return;
     const updated = [...inquiryLeads, {
       email: email || "",

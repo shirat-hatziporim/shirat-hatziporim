@@ -451,6 +451,22 @@ async function checkPage(g){
   chk(g, "מתעניינים — רשומות ריקות (שורות שרד) מסוננות בטעינה",
       /const cleanLeads = arr =>/.test(src) && src.indexOf("cleanLeads(JSON.parse(s))")!==-1 && src.indexOf("const clean = cleanLeads(r);")!==-1,
       "התקלה מ-12.9.2026: הרשימה הוצגה כעשרות שורות ריקות");
+  {
+    let ok=false, detail="";
+    try {
+      const n=src.slice(src.indexOf("function normPhoneOpt(v)"), src.indexOf("// קישורי הסרה אישיים להודעות WhatsApp"));
+      const a=src.indexOf("function leadDateKey(d)"), b=src.indexOf("// כרטיסי הלשונית: האורחים");
+      const F=new Function(n+src.slice(a,b)+"; return dedupeLeads;")();
+      const L=[{email:"A@x.com",phone:"",date:"5.7.2026"},{email:"a@x.com",phone:"",date:"1.7.2026"},{email:"",phone:"521234567",date:"12.5.2026"},
+               {email:"",phone:"052-123-4567",date:"17.7.2026"},{email:"",phone:"+972 50-123-0000",date:"15.10.2026"},{email:"",phone:"050-123-0000",date:"15.10.2026"},
+               {email:"b@x.com",phone:"",date:""},{email:"",phone:"",date:""}];
+      const r=F(L);
+      ok = a>-1 && b>a && r.length===4 && r[0].email==="A@x.com" && r[0].date==="1.7.2026" && r[1].date==="12.5.2026"
+           && /const cleanLeads = arr => dedupeLeads\(/.test(src) && src.indexOf("const exists = inquiryLeads.find(l => leadKey(l) === nk);")!==-1;
+      detail = ok ? "8 שורות ⇒ 4: מייל בלי תלות באותיות, טלפון בכל כתיבה, נשמר התאריך המוקדם" : JSON.stringify(r);
+    } catch(e){ detail="שגיאה בהרצה: "+e.message; }
+    chk(g, "מתעניינים — איחוד כפילויות בטעינה ובהוספה (סימולציה)", ok, detail);
+  }
   chk(g, "שידור — היסטוריית שליחות זמינה מכל מסכי השידור (אורחים, מתעניינים, משותף)",
       (src.match(/className: "bcHistoryBtn"/g) || []).length >= 3
       && src.indexOf('action=getBroadcastHistory')!==-1
