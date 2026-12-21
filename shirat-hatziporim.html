@@ -1073,6 +1073,13 @@ async function getBroadcastStatus(campaign) {
     return null;
   }
 }
+// חתימה קצרה של טקסט (djb2) — למפתח יומן השידורים של מייל בלי קובץ
+function textHash(t) {
+  let h = 5381;
+  const str = String(t || "");
+  for (let i = 0; i < str.length; i++) h = (h * 33 ^ str.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
 async function sendBroadcastWithFile({
   file,
   subject,
@@ -1087,10 +1094,12 @@ async function sendBroadcastWithFile({
   // אוטומטי (אחרת תשובה שלא נקראה הייתה שולחת כמה מיילי בדיקה).
   // אותו קובץ + אותו נושא + אותה הודעה ⇒ אותו קמפיין (עד ~6 שעות), כדי שלחיצה חוזרת
   // אחרי תקלה תמשיך מאיפה שנעצרה ולא תשלח שוב למי שכבר קיבל.
-  const fileKey = [file.name, file.size, file.lastModified, subject, message].join("|");
+  // ⭐ file=null (21.12.2026) — מייל בלי קובץ, דרך אותו מנגנון (דילוג, יומן, קישור הסרה)
+  const fileKey = file ? [file.name, file.size, file.lastModified, subject, message].join("|") : ["טקסט", subject, message].join("|");
   // מזהה הקובץ ליומן השידורים בשרת (שם|גודל, בלי נושא/טקסט) — כך אותה מודעה שנשלחת
   // מלשונית המתעניינים ומלשונית האורחים נחשבת שידור אחד, ומי שכבר קיבל לא יקבל שוב.
-  const logKey = file.name + "|" + file.size;
+  // בלי קובץ: הנושא + חתימה של הטקסט — שליחה חוזרת של אותו מייל מדלגת, מייל חדש לא
+  const logKey = file ? file.name + "|" + file.size : ("טקסט|" + String(subject).slice(0, 120) + "|" + textHash(message));
   // ⭐ (21.12.2026) מפה של כמה שליחות פתוחות — לפי fileKey — ולא שליחה אחת: במסך המשותף
   // נשלחים שני נוסחים ברצף, ושליחת הנוסח השני לא אמורה למחוק את נקודת ההמשך של הראשון.
   const RESUME_MAX_AGE = 5.5 * 3600 * 1000;
@@ -1120,16 +1129,19 @@ async function sendBroadcastWithFile({
     onProgress(test ? "⏳ שולח מייל בדיקה…" : "⏳ שולח…");
     return await broadcastLoop();
   }
-  onProgress("⏳ מעלה את הקובץ…");
-  const data = await fileToBase64(file);
+  onProgress(file ? "⏳ מעלה את הקובץ…" : "⏳ מתחיל…");
   try {
-    assertOk(await postScript({
+    assertOk(await postScript(file ? {
       action: "broadcastUpload",
       campaign,
       name: file.name,
       mimeType: file.type || "application/octet-stream",
-      data
-    }), "העלאת הקובץ");
+      data: await fileToBase64(file)
+    } : {
+      action: "broadcastUpload",
+      campaign,
+      textOnly: true
+    }), file ? "העלאת הקובץ" : "הכנת השליחה");
   } catch (e) {
     // ייתכן שהקובץ עלה והתשובה פשוט לא נקראה — בודקים מול השרת לפני שמכריזים על כישלון
     const st = await getBroadcastStatus(campaign);
@@ -1191,7 +1203,7 @@ async function sendBroadcastWithFile({
     if (!res) {
       const stEnd = await getBroadcastStatus(campaign);
       const count = stEnd ? stEnd.sentCount : done.size;
-      throw new Error("השליחה נעצרה (" + (lastErr ? lastErr.message : "שגיאה") + "). לפי השרת נשלחו עד כה " + count + " מיילים עם הקובץ הזה. אפשר ללחוץ שוב על שליחה — מי שכבר קיבל לא יקבל פעמיים.");
+      throw new Error("השליחה נעצרה (" + (lastErr ? lastErr.message : "שגיאה") + "). לפי השרת נשלחו עד כה " + count + " מיילים" + (file ? " עם הקובץ הזה" : "") + ". אפשר ללחוץ שוב על שליחה — מי שכבר קיבל לא יקבל פעמיים.");
     }
     (res.sent || []).concat(res.skipped || []).forEach(x => done.add(x));
     (res.skipped || []).forEach(x => skipped.add(x));
@@ -3053,11 +3065,11 @@ function UnifiedBroadcast({
   };
   const sendTest = async g => {
     if (busy) return;
-    if (!file) {
-      alert("צרפו קודם תמונה או PDF — מייל הבדיקה נשלח עם הקובץ");
+    const info = groupInfo(g);
+    if (!file && !info.message.trim()) {
+      alert("כתבו טקסט לנוסח ה" + info.label);
       return;
     }
-    const info = groupInfo(g);
     let last = "";
     try {
       last = localStorage.getItem("shirat_broadcast_test_email") || "";
@@ -3102,15 +3114,15 @@ function UnifiedBroadcast({
       alert("אין נמענים לשליחה");
       return;
     }
-    if (!file) {
-      alert("צרפו תמונה או PDF. בלי קובץ אפשר לפתוח טיוטה בג'ימייל לכל קבוצה (הכפתורים למטה).");
+    const empty = order.map(groupInfo).filter(i => i.list.length && !i.message.trim());
+    if (empty.length && !file) {
+      alert("אין טקסט בנוסח ה" + empty.map(i => i.label).join(" וה") + ". בלי קובץ צריך לכתוב טקסט.");
       return;
     }
-    const empty = order.map(groupInfo).filter(i => i.list.length && !i.message.trim());
     if (empty.length && !confirm("אין טקסט בנוסח ה" + empty.map(i => i.label).join(" וה") + ". לשלוח רק עם התמונה?")) return;
     const lines = order.map(groupInfo).filter(i => i.list.length).map(i => "• " + i.label + ": " + mailsCount(i.list.length) + " · נושא: " + i.subject);
     const quotaNote = totalCount > 80 ? "\n\n⚠️ גוגל מגבילה את החשבון לכ-100 מיילים ביום (כולל התזכורות האוטומטיות). אם תגיעו למגבלה — לוחצים שוב מחר, ומי שכבר קיבל ידלג." : "";
-    if (!confirm("לשלוח את \"" + file.name + "\" ל-" + totalCount + " נמענים?\n" + lines.join("\n") + (useGuests && useLeads && t.overlap ? "\n" + t.overlap + " שמופיעים בשתי הרשימות יקבלו מייל אחד בלבד." : "") + "\nכל נמען מקבל מייל אישי." + quotaNote)) return;
+    if (!confirm((file ? "לשלוח את \"" + file.name + "\" ל-" : "לשלוח מייל בלי קובץ ל-") + totalCount + " נמענים?\n" + lines.join("\n") + (useGuests && useLeads && t.overlap ? "\n" + t.overlap + " שמופיעים בשתי הרשימות יקבלו מייל אחד בלבד." : "") + "\nכל נמען מקבל מייל אישי." + quotaNote)) return;
     setBusy(true);
     const results = [];
     try {
@@ -3155,18 +3167,7 @@ function UnifiedBroadcast({
       setBusy(false);
     }
   };
-  const openDraft = g => {
-    const info = groupInfo(g);
-    if (!info.list.length) {
-      alert("אין נמענים בקבוצה הזו");
-      return;
-    }
-    if (!info.message.trim()) {
-      alert("כתבו טקסט לנוסח ה" + info.label);
-      return;
-    }
-    openEmailBcc(info.list.map(x => x.email).join(","), encodeURIComponent(info.subject), encodeURIComponent(info.message.replace(/ *\{שם\}/g, "")));
-  };
+  // (21.12.2026) "פתח טיוטה בג'ימייל" הוסר — טיוטה ב-BCC יוצאת בלי קישור הסרה אישי. בלי קובץ שולחים מכאן.
   const groupCard = (g, on, setOn, subject, setSubject, msg, setMsg, count, total, color, title, hint) => /*#__PURE__*/_jsxs("div", {
     className: "ubGroup",
     style: {
@@ -3236,7 +3237,7 @@ function UnifiedBroadcast({
           margin: "4px 0 8px"
         },
         children: hint
-      }), file ? /*#__PURE__*/_jsx("button", {
+      }), /*#__PURE__*/_jsx("button", {
         type: "button",
         className: "ubTestSend",
         disabled: busy,
@@ -3249,17 +3250,6 @@ function UnifiedBroadcast({
           opacity: busy ? 0.6 : 1
         },
         children: "🧪 שלח לי בדיקה של הנוסח הזה"
-      }) : /*#__PURE__*/_jsx("button", {
-        type: "button",
-        disabled: busy,
-        onClick: () => openDraft(g),
-        style: {
-          ...bS("#fff", "#5a4e40"),
-          border: "1.5px solid #e0d8cc",
-          fontSize: 13,
-          width: "100%"
-        },
-        children: "📝 בלי קובץ: פתח טיוטה בג'ימייל (" + count + " ב-BCC)"
       })]
     })]
   });
@@ -3323,7 +3313,7 @@ function UnifiedBroadcast({
           lineHeight: 1.6,
           fontFamily: font
         },
-        children: "תמונה אחת לכולם, ונושא וטקסט לכל קבוצה. מי שמופיע בשתי הרשימות מקבל מייל אחד בלבד. הנוסחים נשמרים בדפדפן לפעם הבאה."
+        children: "תמונה אחת לכולם (לא חובה), ונושא וטקסט לכל קבוצה. מי שמופיע בשתי הרשימות מקבל מייל אחד בלבד. הנוסחים נשמרים בדפדפן לפעם הבאה."
       }), /*#__PURE__*/_jsxs("div", {
         style: {
           display: "flex",
@@ -3359,7 +3349,7 @@ function UnifiedBroadcast({
             border: "1.5px dashed #c9b99a",
             fontSize: 13
           },
-          children: file ? "🔄 החלף קובץ" : "📎 צרף תמונה / PDF (משותף לשתי הקבוצות)"
+          children: file ? "🔄 החלף קובץ" : "📎 צרף תמונה / PDF (לא חובה, משותף לשתי הקבוצות)"
         }), file && /*#__PURE__*/_jsxs("span", {
           style: {
             display: "inline-flex",
@@ -3456,7 +3446,7 @@ function UnifiedBroadcast({
           fontFamily: font
         },
         children: status
-      }), file && /*#__PURE__*/_jsx("button", {
+      }), /*#__PURE__*/_jsx("button", {
         type: "button",
         id: "ubSend",
         disabled: busy || !totalCount,
@@ -3468,7 +3458,7 @@ function UnifiedBroadcast({
           padding: "12px 14px",
           opacity: busy || !totalCount ? 0.6 : 1
         },
-        children: busy ? "⏳ שולח…" : "📧 שלח עם הקובץ (" + mailsCount(totalCount) + ")"
+        children: busy ? "⏳ שולח…" : (file ? "📧 שלח עם הקובץ (" : "📧 שלח בלי קובץ (") + mailsCount(totalCount) + ")"
       }), /*#__PURE__*/_jsx("button", {
         type: "button",
         className: "bcHistoryBtn",

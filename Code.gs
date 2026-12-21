@@ -605,6 +605,13 @@ function broadcastUpload(body) {
       const prev = JSON.parse(existing);
       return { ok: true, campaign: body.campaign, fileId: prev.fileId, size: prev.size, reused: true };
     }
+    // ⭐ מייל בלי קובץ (21.12.2026) — קמפיין בלי קובץ ב-Drive. אותו מנגנון שליחה, דילוג וקישור הסרה,
+    //   במקום טיוטת ג'ימייל ב-BCC (שבה אין קישור הסרה אישי).
+    if (body.textOnly === true) {
+      const stT = { fileId: "", name: "", mimeType: "", size: 0, sent: [] };
+      cache.put(key, JSON.stringify(stT), BROADCAST_TTL);
+      return { ok: true, campaign: body.campaign, fileId: "", size: 0, textOnly: true };
+    }
     if (!body.data) return { error: "לא התקבל קובץ" };
     const bytes = Utilities.base64Decode(String(body.data));
     if (bytes.length > BROADCAST_MAX_BYTES) return { error: "הקובץ גדול מדי (מקסימום 10MB)" };
@@ -649,7 +656,7 @@ function broadcastSend(body) {
     const optedOut = isTest ? {} : optOutMap();
     const logEntries = [];
     const stamp = Utilities.formatDate(new Date(), "Asia/Jerusalem", "dd.MM.yyyy HH:mm");
-    const blob = DriveApp.getFileById(st.fileId).getBlob().setName(st.name);
+    const blob = st.fileId ? DriveApp.getFileById(st.fileId).getBlob().setName(st.name) : null;
     const isImage = /^image\//.test(st.mimeType);
     // תמונה מקישור ציבורי ולא מוטמעת (cid) — באפליקציית ג'ימייל באנדרואיד התמונה המוטמעת הופיעה
     // שבורה (21.12.2026). אם השיתוף נכשל — חוזרים לתמונה מוטמעת כמו קודם.
@@ -668,8 +675,8 @@ function broadcastSend(body) {
         const plain = (msg.trim() ? msg.trim() + "\n\n" : "") + FROM_NAME + " | " + HOST_PHONE + "\n" + BOOKING_PAGE_URL + "\n" + SITE_URL
           + (unsub ? "\n\nלהסרה מרשימת התפוצה: " + unsub : "");
         const opts = { htmlBody: html, name: FROM_NAME, replyTo: FROM_EMAIL };
-        if (!isImage) opts.attachments = [blob];
-        else if (!imgUrl) opts.inlineImages = { broadcastimg: blob };
+        if (!isImage && blob) opts.attachments = [blob];
+        else if (isImage && !imgUrl) opts.inlineImages = { broadcastimg: blob };
         GmailApp.sendEmail(to, personalize(subject, name), plain, opts);
         res.sent.push(to);
         if (!isTest) {
@@ -694,7 +701,7 @@ function broadcastSend(body) {
       if (!isTest && (res.sent.length || res.skipped.length || res.failed.length)) {
         broadcastHistoryUpsert(String(body.campaign), {
           date: stamp,
-          file: st.name,
+          file: st.name || "(ללא קובץ)",
           subject: subject,
           source: String(body.source || "").slice(0, 30),
           sent: res.sent.length,
@@ -736,7 +743,7 @@ function buildBroadcastHtml(message, mimeType, name, imgUrl, unsubUrl) {
   const top = isImage
     ? "<tr><td style='padding:0;line-height:0;'><img src='" + (imgUrl ? escHtml(imgUrl) : "cid:broadcastimg") + "' alt='צימר שירת הציפורים' width='600' style='display:block;width:100%;max-width:600px;height:auto;border:0;'></td></tr>"
     : hdr("&#x1F426; עדכון מצימר שירת הציפורים");
-  const attach = isImage ? "" : bx("<p style='margin:0;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F4CE; מצורף קובץ: <strong>" + escHtml(name || "") + "</strong></p>", "#c8860a");
+  const attach = (isImage || !name) ? "" : bx("<p style='margin:0;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F4CE; מצורף קובץ: <strong>" + escHtml(name || "") + "</strong></p>", "#c8860a");
   const body = "<tr><td style='padding:24px 24px 28px;font-family:Arial,sans-serif;'>"
     + paras + attach
     + "<p style='margin:8px 0 18px;text-align:center;'><a href='" + BOOKING_PAGE_URL + "' style='display:inline-block;background:#2d5a27;color:#fff;text-decoration:none;padding:12px 26px;border-radius:6px;font-size:15px;font-weight:700;font-family:Arial,sans-serif;'>לשליחת בקשת הזמנה</a></p>"

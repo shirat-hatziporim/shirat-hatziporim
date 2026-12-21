@@ -293,7 +293,7 @@ async function checkPage(g){
       /names: info\.list\.map\(x => x\.name\)/.test(src) && src.indexOf("if (!gMap.has(em)) gMap.set(em,")!==-1,
       "אורח שמופיע פעמיים לא יקבל שני מיילים");
   chk(g, "שידור — דילוג על מי שכבר קיבל את אותו קובץ (יומן בגיליון + חפיפה בין הרשימות)",
-      src.indexOf('fileKey: logKey')!==-1 && src.indexOf('const logKey = file.name + "|" + file.size')!==-1
+      src.indexOf('fileKey: logKey')!==-1 && src.indexOf('const logKey = file ? file.name + "|" + file.size')!==-1
       && src.indexOf('const both = [...gMap.keys()].filter(em => lMap.has(em));')!==-1,
       "מפתח היומן הוא הקובץ בלבד — לא הנושא/הטקסט — כך ששתי הלשוניות נחשבות שידור אחד");
   {
@@ -318,6 +318,23 @@ async function checkPage(g){
       && src.indexOf("isOptedOut: isOptedOut,")!==-1,
       "הסינון חל על שתי הקבוצות במסך המשותף, וגם בשרת");
   // ── ⭐ 21.12.2026: קישור הסרה אוטומטי + 'ללא דיוור' גם ב-WhatsApp ──
+  // ── ⭐ 21.12.2026: מייל בלי קובץ מהמסך המשותף (במקום טיוטת ג'ימייל בלי קישור הסרה) ──
+  chk(g, "מסך משותף — שליחה ובדיקה גם בלי קובץ, בלי טיוטת BCC",
+      src.indexOf('textOnly: true')!==-1 && src.indexOf('"📧 שלח בלי קובץ ("')!==-1
+      && src.indexOf("בלי קובץ: פתח טיוטה בג'ימייל")===-1
+      && !/\}\), file && \/\*#__PURE__\*\/_jsx\("button", \{\s*type: "button",\s*id: "ubSend"/.test(src)
+      && src.indexOf('alert("צרפו קודם תמונה או PDF')===-1,
+      "עד 21.12.2026 כפתור השליחה הופיע רק אחרי צירוף קובץ, ובלי קובץ נפתחה טיוטה בלי קישור הסרה");
+  {
+    let ok=false, detail="";
+    try {
+      const a=src.indexOf("function textHash(t)"), b=src.indexOf("async function sendBroadcastWithFile(");
+      const F=new Function(src.slice(a,b)+"; return textHash;")();
+      ok = a>-1 && b>a && F("שלום")===F("שלום") && F("שלום")!==F("שלום!") && /^[0-9a-z]+$/.test(F("x"));
+      detail = ok ? "אותו טקסט ⇒ אותו מפתח (לא נשלח פעמיים); טקסט חדש ⇒ מפתח חדש" : "textHash לא יציב";
+    } catch(e){ detail="שגיאה בהרצה: "+e.message; }
+    chk(g, "מייל בלי קובץ — מפתח יומן השידורים (סימולציה)", ok, detail);
+  }
   chk(g, "ללא דיוור — המסך משנה רשומה אחת בשרת (setOptOut) ולא שומר את כל הרשימה",
       src.indexOf("action=setOptOut&email=")!==-1 && src.indexOf("action=saveOptOuts")===-1,
       src.indexOf("action=saveOptOuts")!==-1
@@ -1124,7 +1141,7 @@ async function checkAssets(g, src){
     chk(g, "Code.gs — תמונת שידור מקישור ציבורי, עם חזרה לתמונה מוטמעת",
         /function broadcastImageUrl\(fileId\)/.test(rc.text)
         && rc.text.indexOf("lh3.googleusercontent.com/d/")!==-1
-        && rc.text.indexOf("else if (!imgUrl) opts.inlineImages")!==-1,
+        && rc.text.indexOf("else if (isImage && !imgUrl) opts.inlineImages")!==-1,
         "תמונה מוטמעת (cid) הופיעה שבורה בג'ימייל באנדרואיד");
     chk(g, "Code.gs — שידור: קישור לאתר הצימר על מילים",
         rc.text.indexOf('const SITE_URL = "https://shirathatziporim.com/"')!==-1
@@ -1158,6 +1175,12 @@ async function checkAssets(g, src){
         && rc.text.indexOf("buildBroadcastHtml(msg, st.mimeType, st.name, imgUrl, unsub)")!==-1
         && rc.text.indexOf('"\\n\\nלהסרה מרשימת התפוצה: " + unsub')!==-1,
         "הקישור מחושב לכל נמען בנפרד");
+    chk(g, "Code.gs — מייל בלי קובץ: קמפיין בלי Drive, בלי צרופה, עם קישור הסרה",
+        rc.text.indexOf("if (body.textOnly === true) {")!==-1
+        && rc.text.indexOf("const blob = st.fileId ? DriveApp.getFileById(st.fileId)")!==-1
+        && rc.text.indexOf("if (!isImage && blob) opts.attachments = [blob];")!==-1
+        && rc.text.indexOf("const attach = (isImage || !name) ? \"\" : bx(")!==-1,
+        "אותו מנגנון שליחה ודילוג כמו מייל עם קובץ");
     chk(g, "Code.gs — 'ללא דיוור' נשמר רשומה-רשומה תחת נעילה, וטלפון כטקסט",
         /function setOptOut\(email, phone, on, note\)/.test(rc.text)
         && rc.text.indexOf('setNumberFormat("@")')!==-1
