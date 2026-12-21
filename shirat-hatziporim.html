@@ -762,6 +762,15 @@ function withUnsubLine(msg, link) {
 // תיבת הסימון "לצרף קישור הסרה" — משותפת לשני מסכי ה-WhatsApp, ברירת מחדל: מסומן
 const waUnsubOn = () => { try { return localStorage.getItem("shirat_wa_unsub") !== "0"; } catch (e) { return true; } };
 const waUnsubSet = v => { try { localStorage.setItem("shirat_wa_unsub", v ? "1" : "0"); } catch (e) {} };
+// ⭐ 21.12.2026 (בקשת יעקב): WhatsApp רק למי שאין לו מייל — את מי שיש לו מייל מגיעים במסך המשותף.
+//    "אין מייל" = אין כתובת תקינה (אותה בדיקה כמו ב-buildUnifiedTargets), כי למייל לא תקין המסך המשותף לא שולח.
+function hasValidEmail(e) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e || "").trim());
+}
+function waTargets(list, noEmailOnly) {
+  return (list || []).filter(x => x && String(x.phone || "").trim() && (!noEmailOnly || !hasValidEmail(x.email)));
+}
+const waNoEmailOn = () => { try { return localStorage.getItem("shirat_wa_noemail") === "1"; } catch (e) { return false; } };
 // שולח הודעות WhatsApp אחת אחרי השנייה. מדלג על "ללא דיוור" (מייל או טלפון) ומוסיף קישור הסרה.
 async function sendWhatsAppBatch(targets, buildMsg, isOptedOut, gapMs) {
   const list = targets.filter(t => !isOptedOut(t.email, t.phone));
@@ -3705,6 +3714,52 @@ function App() {
       return "all";
     }
   });
+  // מי מקבל WhatsApp: כל מי שיש לו טלפון, או רק מי שאין לו מייל (משותף לשני מסכי ה-WhatsApp)
+  const [waNoEmail, setWaNoEmailState] = useState(waNoEmailOn);
+  const setWaNoEmail = v => {
+    setWaNoEmailState(v);
+    try {
+      localStorage.setItem("shirat_wa_noemail", v ? "1" : "0");
+    } catch (e) {}
+  };
+  const waAudience = list => {
+    const count = only => waTargets(list, only).filter(x => !isOptedOut(x.email, x.phone)).length;
+    return /*#__PURE__*/_jsx("div", {
+      className: "waAudience",
+      style: {
+        display: "grid",
+        gap: 6,
+        margin: "0 0 12px",
+        fontSize: 13,
+        color: "#1a1a2e",
+        fontFamily: "'Heebo',sans-serif"
+      },
+      children: [[false, "כל מי שיש לו טלפון (" + count(false) + ")"], [true, "רק מי שאין לו מייל (" + count(true) + ")"]].map(([v, txt]) => /*#__PURE__*/_jsxs("label", {
+        style: {
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          cursor: "pointer",
+          padding: "8px 10px",
+          borderRadius: 10,
+          border: "1.5px solid " + (waNoEmail === v ? "#25d366" : "#e0d8cc"),
+          background: waNoEmail === v ? "#eefbf2" : "#fff"
+        },
+        children: [/*#__PURE__*/_jsx("input", {
+          type: "radio",
+          name: "waAudience",
+          checked: waNoEmail === v,
+          onChange: () => setWaNoEmail(v)
+        }), txt]
+      }, String(v))).concat(waNoEmail ? [/*#__PURE__*/_jsx("div", {
+        style: {
+          fontSize: 11,
+          color: "#7a6a58"
+        },
+        children: "למי שיש לו מייל שולחים במסך המשותף (📧 מייל לאורחים ולמתעניינים)."
+      }, "n")] : [])
+    });
+  };
   const pickGuestFilter = v => {
     setGuestFilter(v);
     try {
@@ -9191,7 +9246,7 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
                 marginBottom: 14
               },
               children: [withPhone.length, " אורחים עם טלפון"]
-            }), /*#__PURE__*/_jsx("button", {
+            }), waAudience(withPhone), /*#__PURE__*/_jsx("button", {
               type: "button",
               className: "ubOpenBanner",
               id: "ubOpenFromGuests",
@@ -9218,7 +9273,7 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
               value: broadcastMsg,
               onChange: e => setBroadcastMsg(e.target.value),
               onFocus: () => {
-                if (waUnsubOn()) getUnsubLinks(withPhone.filter(g => !isOptedOut(g.email, g.phone))).catch(() => {});
+                if (waUnsubOn()) getUnsubLinks(waTargets(withPhone, waNoEmail).filter(g => !isOptedOut(g.email, g.phone))).catch(() => {});
               },
               placeholder: "לדוגמה: שלום! יש לנו מבצע מיוחד לחודש יוני...",
               style: {
@@ -9264,14 +9319,19 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
                     alert("נא להזין תוכן הודעה");
                     return;
                   }
-                  sendWhatsAppBatch(withPhone, g => broadcastMsg.replace("{שם}", g.name), isOptedOut, 800);
+                  const targets = waTargets(withPhone, waNoEmail);
+                  if (!targets.length) {
+                    alert(waNoEmail ? "לכל האורחים עם טלפון יש גם מייל — שלחו להם במסך המשותף" : "אין אורחים עם טלפון");
+                    return;
+                  }
+                  sendWhatsAppBatch(targets, g => broadcastMsg.replace("{שם}", g.name), isOptedOut, 800);
                 },
                 style: {
                   ...bS("#25d366", "#fff"),
                   fontSize: 13,
                   flex: 1
                 },
-                children: ["💬 WhatsApp (", withPhone.length, ")"]
+                children: ["💬 WhatsApp (", waTargets(withPhone, waNoEmail).filter(g => !isOptedOut(g.email, g.phone)).length, ")"]
               })]
             }), /*#__PURE__*/_jsx("div", {
               style: {
@@ -11281,7 +11341,7 @@ https://metzad.net/?review=recu7R502ndpO8cas
               fontFamily: "'Heebo',sans-serif",
               marginBottom: 4
             },
-            children: ["נשלח לכל המתעניינים שיש להם טלפון (", inquiryLeads.filter(l => l.phone && !isOptedOut(l.email, l.phone)).length, "), חוץ מ'ללא דיוור'. הרשימה עצמה — בלשונית האורחים, בסינון 🔎 מתעניינים."]
+            children: "מי שמסומן 'ללא דיוור' לא מקבל. הרשימה עצמה — בלשונית האורחים, בסינון 🔎 מתעניינים."
           }), /*#__PURE__*/_jsxs("div", {
             style: {
               marginTop: 16,
@@ -11323,12 +11383,12 @@ https://metzad.net/?review=recu7R502ndpO8cas
                 marginBottom: 8
               },
               children: "📜 היסטוריית שליחות"
-            }), /*#__PURE__*/_jsx("textarea", {
+            }), waAudience(inquiryLeads), /*#__PURE__*/_jsx("textarea", {
               id: "bulkFreeText",
               defaultValue: draftGet("bulk_msg", ""),
               onInput: e => draftSet("bulk_msg", e.target.value),
               onFocus: () => {
-                if (waUnsubOn()) getUnsubLinks(inquiryLeads.filter(l => l.phone && !isOptedOut(l.email, l.phone))).catch(() => {});
+                if (waUnsubOn()) getUnsubLinks(waTargets(inquiryLeads, waNoEmail).filter(l => !isOptedOut(l.email, l.phone))).catch(() => {});
               },
               placeholder: "כתוב הודעה לשליחה ב-WhatsApp לכל המתעניינים (מייל — במסך המשותף, הכפתור הכחול למעלה)",
               style: {
@@ -11368,9 +11428,9 @@ https://metzad.net/?review=recu7R502ndpO8cas
               },
               children: [/*#__PURE__*/_jsxs("button", {
                 onClick: () => {
-                  const targets = inquiryLeads.filter(l => l.phone);
+                  const targets = waTargets(inquiryLeads, waNoEmail);
                   if (targets.length === 0) {
-                    alert("אין טלפונים לשליחה");
+                    alert(waNoEmail ? "לכל המתעניינים עם טלפון יש גם מייל — שלחו להם במסך המשותף" : "אין טלפונים לשליחה");
                     return;
                   }
                   const msg = document.getElementById("bulkFreeText").value;
@@ -11386,7 +11446,7 @@ https://metzad.net/?review=recu7R502ndpO8cas
                   fontSize: 13,
                   flex: 1
                 },
-                children: ["💬 WhatsApp (", inquiryLeads.filter(l => l.phone && !isOptedOut(l.email, l.phone)).length, " נמענים)"]
+                children: ["💬 WhatsApp (", waTargets(inquiryLeads, waNoEmail).filter(l => !isOptedOut(l.email, l.phone)).length, " נמענים)"]
               })]
             })]
           }), /*#__PURE__*/_jsxs("div", {
