@@ -253,9 +253,15 @@ async function checkPage(g){
       src.indexOf("BROADCAST_RESUME_KEY")!==-1 && src.indexOf("getBroadcastStatus(campaign)")!==-1,
       "מזהה השליחה נשמר ב-localStorage; השרת מדלג על מי שכבר קיבל");
   // ── חיפוש ברשימת המתעניינים (12.9.2026) ──
-  chk(g, "מתעניינים — שורת חיפוש, והשורות מסוננות עם האינדקס המקורי",
-      src.indexOf('id: "leadSearch"')!==-1 && /leadsVisible\(inquiryLeads, leadSearch\)\.map\(\(\{\s*l,\s*i\s*\}\)/.test(src),
-      "מחיקה/סימון מתוך תוצאות החיפוש פועלים על הרשומה הנכונה ברשימה המלאה");
+  // (21.12.2026, בקשת יעקב) טבלת המתעניינים הישנה הוסרה — החיפוש והמחיקה בכרטיסים בלשונית האורחים
+  chk(g, "מתעניינים — הרשימה הישנה הוסרה; הכפתור מוביל לכרטיסים בלשונית האורחים",
+      src.indexOf('id: "leadSearch"')===-1 && src.indexOf('id: "leadSelectAll"')===-1 && src.indexOf('"🗑️ נקה רשימה"')===-1
+      && src.indexOf('id: "inqToLeadCards"')!==-1 && /pickGuestFilter\("leads"\);\s*setView\("guests"\);/.test(src),
+      "רשימה אחת בלבד — בלי שני מקומות שמציגים את אותם מתעניינים");
+  chk(g, "מתעניינים — WhatsApp למתעניינים נשאר, נפתח מלשונית האורחים בסינון מתעניינים",
+      src.indexOf('onClick: () => guestFilter === "leads" ? setShowLeads(true) : setBroadcastOpen(true)')!==-1
+      && src.indexOf('id: "bulkFreeText"')!==-1 && src.indexOf("const targets = inquiryLeads.filter(l => l.phone);")!==-1,
+      "נשלח לכל המתעניינים עם טלפון, חוץ מ'ללא דיוור'");
   {
     const m = src.match(/function leadMatches\(l, q\) \{[\s\S]*?\n\}\n/);
     let ok = false, detail = "leadMatches לא נמצא בקוד";

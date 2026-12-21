@@ -1012,13 +1012,6 @@ function guestMatches(g, q) {
   return pd.includes(qd);
 }
 
-// מחזיר את השורות התואמות עם האינדקס המקורי — מחיקה/סימון חייבים לפעול על המיקום ברשימה המלאה
-function leadsVisible(leads, q) {
-  return leads.map((l, i) => ({
-    l,
-    i
-  })).filter(x => leadMatches(x.l, q));
-}
 // תצוגה בלבד: מחזיר את ה-0 שהגיליון מחק (9 ספרות שמתחילות ב-5 = נייד)
 function leadPhoneDisplay(phone) {
   const d = String(phone || "").trim();
@@ -4093,7 +4086,6 @@ function App() {
     }
   };
   // חיפוש ברשימת המתעניינים
-  const [leadSearch, setLeadSearch] = useState("");
   // (21.12.2026) המייל למתעניינים עבר למסך המשותף UnifiedBroadcast; כאן נשאר WhatsApp בלבד
   // טען מתעניינים מ-Sheets
   React.useEffect(() => {
@@ -6603,13 +6595,15 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
                 },
                 children: "+ הוסף אורח"
               }), /*#__PURE__*/_jsx("button", {
-                onClick: () => setBroadcastOpen(true),
+                id: "guestsWaBtn",
+                // בסינון "מתעניינים" — הודעת WhatsApp למתעניינים; אחרת — לאורחים (כמו קודם)
+                onClick: () => guestFilter === "leads" ? setShowLeads(true) : setBroadcastOpen(true),
                 style: {
                   ...bS("#1a1a2e", "#f4c26a"),
                   fontSize: 13,
                   padding: "8px 14px"
                 },
-                children: "💬 שידור WhatsApp"
+                children: guestFilter === "leads" ? "💬 WhatsApp למתעניינים" : "💬 שידור WhatsApp"
               }), /*#__PURE__*/_jsx("button", {
                 id: "ubOpenGuests",
                 onClick: openUnified,
@@ -10131,15 +10125,18 @@ https://metzad.net/?review=recu7R502ndpO8cas
             },
             children: "➕ הוסף לרשימה"
           }), /*#__PURE__*/_jsxs("button", {
+            id: "inqToLeadCards",
+            // ⭐ 21.12.2026: הרשימה הישנה הוסרה — המתעניינים מוצגים ככרטיסים בלשונית האורחים
             onClick: () => {
               setShowInquiry(false);
-              setTimeout(() => setShowLeads(true), 100);
+              pickGuestFilter("leads");
+              setView("guests");
             },
             style: {
               ...bS("#1565c0", "#fff"),
               fontSize: 13
             },
-            children: ["📋 רשימת מתעניינים (", inquiryLeads.length, ")"]
+            children: ["📋 המתעניינים (", inquiryLeads.length, ")"]
           }), /*#__PURE__*/_jsx("button", {
             onClick: () => setShowInquiry(false),
             style: {
@@ -11256,7 +11253,7 @@ https://metzad.net/?review=recu7R502ndpO8cas
               color: "#1a1a2e",
               fontWeight: 800
             },
-            children: "📋 רשימת מתעניינים"
+            children: "💬 WhatsApp למתעניינים"
           }), /*#__PURE__*/_jsx("button", {
             onClick: () => setShowLeads(false),
             style: {
@@ -11277,214 +11274,14 @@ https://metzad.net/?review=recu7R502ndpO8cas
           children: "אין מתעניינים עדיין"
         }) : /*#__PURE__*/_jsxs(_Fragment, {
           children: [/*#__PURE__*/_jsxs("div", {
+            id: "leadsWaNote",
             style: {
-              position: "relative",
-              marginBottom: 10
-            },
-            children: [/*#__PURE__*/_jsx("input", {
-              id: "leadSearch",
-              type: "text",
-              value: leadSearch,
-              onChange: e => setLeadSearch(e.target.value),
-              placeholder: "🔍 חיפוש לפי מייל או טלפון",
-              autoComplete: "off",
-              autoCapitalize: "off",
-              spellCheck: false,
-              style: {
-                width: "100%",
-                boxSizing: "border-box",
-                padding: "10px 12px 10px 40px",
-                borderRadius: 10,
-                border: "1.5px solid #e0d8cc",
-                fontSize: 15,
-                fontFamily: "'Heebo',sans-serif",
-                direction: "rtl",
-                background: "#fff"
-              }
-            }), leadSearch && /*#__PURE__*/_jsx("button", {
-              type: "button",
-              "aria-label": "נקה חיפוש",
-              onClick: () => setLeadSearch(""),
-              style: {
-                position: "absolute",
-                left: 6,
-                top: "50%",
-                transform: "translateY(-50%)",
-                border: "none",
-                background: "transparent",
-                fontSize: 18,
-                color: "#999",
-                cursor: "pointer",
-                padding: "4px 8px"
-              },
-              children: "✕"
-            })]
-          }), /*#__PURE__*/_jsxs("div", {
-            style: {
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              marginBottom: 8,
               fontSize: 12,
-              color: "#888",
-              fontFamily: "'Heebo',sans-serif"
+              color: "#5a4e40",
+              fontFamily: "'Heebo',sans-serif",
+              marginBottom: 4
             },
-            children: [/*#__PURE__*/_jsxs("label", {
-              style: {
-                cursor: "pointer",
-                display: "flex",
-                alignItems: "center",
-                gap: 4
-              },
-              children: [/*#__PURE__*/_jsx("input", {
-                type: "checkbox",
-                id: "leadSelectAll",
-                // מבוקר: משקף את מצב השורות המוצגות (אחרת נשאר מסומן אחרי שינוי החיפוש)
-                checked: (() => {
-                  const vis = leadsVisible(inquiryLeads, leadSearch);
-                  return vis.length > 0 && vis.every(x => x.l.selected);
-                })(),
-                onChange: e => {
-                  const all = e.target.checked;
-                  // בזמן חיפוש — מסמן רק את התוצאות המוצגות
-                  const vis = new Set(leadsVisible(inquiryLeads, leadSearch).map(x => x.i));
-                  setInquiryLeads(prev => prev.map((l, j) => vis.has(j) ? {
-                    ...l,
-                    selected: all
-                  } : l));
-                }
-              }), leadSearch.trim() ? " בחר את כל התוצאות" : " בחר הכל"]
-            }), leadSearch.trim() && /*#__PURE__*/_jsx("span", {
-              id: "leadSearchCount",
-              style: {
-                marginRight: "auto",
-                color: "#5a4e40",
-                fontWeight: 700
-              },
-              children: "נמצאו " + leadsVisible(inquiryLeads, leadSearch).length + " מתוך " + inquiryLeads.length
-            })]
-          }), /*#__PURE__*/_jsxs("table", {
-            style: {
-              width: "100%",
-              borderCollapse: "collapse",
-              fontSize: 13,
-              fontFamily: "'Heebo',sans-serif"
-            },
-            children: [/*#__PURE__*/_jsx("thead", {
-              children: /*#__PURE__*/_jsx("tr", {
-                style: {
-                  background: "#f8f4ec"
-                },
-                children: ["", "", "מייל", "טלפון", "תאריך"].map((h, i) => /*#__PURE__*/_jsx("th", {
-                  style: {
-                    padding: "8px 10px",
-                    textAlign: "right",
-                    fontWeight: 700,
-                    color: "#5a4e40",
-                    borderBottom: "1.5px solid #eee6d8"
-                  },
-                  children: h
-                }, i))
-              })
-            }), /*#__PURE__*/_jsx("tbody", {
-              children: leadSearch.trim() && leadsVisible(inquiryLeads, leadSearch).length === 0 ? /*#__PURE__*/_jsx("tr", {
-                children: /*#__PURE__*/_jsx("td", {
-                  colSpan: 5,
-                  style: {
-                    padding: "18px 10px",
-                    textAlign: "center",
-                    color: "#999"
-                  },
-                  children: "לא נמצאו תוצאות עבור \"" + leadSearch.trim() + "\""
-                })
-              }) : leadsVisible(inquiryLeads, leadSearch).map(({
-                l,
-                i
-              }) => /*#__PURE__*/_jsxs("tr", {
-                style: {
-                  borderBottom: "1px solid #f4f0ea",
-                  background: l.selected ? "#f0f7ee" : "transparent"
-                },
-                children: [/*#__PURE__*/_jsx("td", {
-                  style: {
-                    padding: "8px 6px",
-                    textAlign: "center"
-                  },
-                  children: /*#__PURE__*/_jsx("input", {
-                    type: "checkbox",
-                    checked: !!l.selected,
-                    onChange: e => {
-                      setInquiryLeads(prev => prev.map((x, j) => j === i ? {
-                        ...x,
-                        selected: e.target.checked
-                      } : x));
-                    }
-                  })
-                }), /*#__PURE__*/_jsx("td", {
-                  style: {
-                    padding: "8px 10px"
-                  },
-                  children: /*#__PURE__*/_jsx("button", {
-                    onClick: () => {
-                      if (!confirm("למחוק את " + (inquiryLeads[i].email || leadPhoneDisplay(inquiryLeads[i].phone) || "הרשומה") + " מהרשימה?\n(אפשר לשחזר מסל המחזור)")) return;
-                      const updated = inquiryLeads.filter((_, j) => j !== i);
-                      setInquiryLeads(updated);
-                      try {
-                        localStorage.setItem("shirat_leads", JSON.stringify(updated));
-                      } catch (e) {}
-                      addToTrash(inquiryLeads[i], "lead");
-                      const cb = "cb_dl_" + Math.random().toString(36).slice(2);
-                      window[cb] = function () {
-                        delete window[cb];
-                      };
-                      const s = document.createElement("script");
-                      s.src = SCRIPT_URL + "?action=saveLeads&leads=" + encodeURIComponent(JSON.stringify(updated)) + "&authuser=0&callback=" + cb + "&t=" + Date.now();
-                      document.head.appendChild(s);
-                    },
-                    style: {
-                      border: "none",
-                      background: "#fce4ec",
-                      color: "#c62828",
-                      borderRadius: 6,
-                      padding: "3px 8px",
-                      cursor: "pointer",
-                      fontSize: 12
-                    },
-                    children: "מחק"
-                  })
-                }), /*#__PURE__*/_jsx("td", {
-                  style: {
-                    padding: "8px 10px",
-                    color: "#1a1a2e",
-                    direction: "ltr"
-                  },
-                  children: l.email ? /*#__PURE__*/_jsxs("span", {
-                    style: {
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 6
-                    },
-                    children: [l.email, isOptedOut(l.email) && /*#__PURE__*/_jsx("span", {
-                      title: "לא מקבל מיילים קבוצתיים",
-                      children: "🚫"
-                    })]
-                  }) : "—"
-                }), /*#__PURE__*/_jsx("td", {
-                  style: {
-                    padding: "8px 10px",
-                    color: "#555",
-                    direction: "ltr"
-                  },
-                  children: [leadPhoneDisplay(l.phone) || "—", l.phone && isOptedOut("", l.phone) ? " 🚫" : ""]
-                }), /*#__PURE__*/_jsx("td", {
-                  style: {
-                    padding: "8px 10px",
-                    color: "#888"
-                  },
-                  children: l.date
-                })]
-              }, i))
-            })]
+            children: ["נשלח לכל המתעניינים שיש להם טלפון (", inquiryLeads.filter(l => l.phone && !isOptedOut(l.email, l.phone)).length, "), חוץ מ'ללא דיוור'. הרשימה עצמה — בלשונית האורחים, בסינון 🔎 מתעניינים."]
           }), /*#__PURE__*/_jsxs("div", {
             style: {
               marginTop: 16,
@@ -11571,8 +11368,7 @@ https://metzad.net/?review=recu7R502ndpO8cas
               },
               children: [/*#__PURE__*/_jsxs("button", {
                 onClick: () => {
-                  const selected = inquiryLeads.filter(l => l.selected && l.phone);
-                  const targets = selected.length > 0 ? selected : inquiryLeads.filter(l => l.phone);
+                  const targets = inquiryLeads.filter(l => l.phone);
                   if (targets.length === 0) {
                     alert("אין טלפונים לשליחה");
                     return;
@@ -11590,10 +11386,7 @@ https://metzad.net/?review=recu7R502ndpO8cas
                   fontSize: 13,
                   flex: 1
                 },
-                children: ["💬 WhatsApp (", (() => {
-                  const s = inquiryLeads.filter(l => l.selected && l.phone);
-                  return s.length > 0 ? s.length : inquiryLeads.filter(l => l.phone).length;
-                })(), " נמענים)"]
+                children: ["💬 WhatsApp (", inquiryLeads.filter(l => l.phone && !isOptedOut(l.email, l.phone)).length, " נמענים)"]
               })]
             })]
           }), /*#__PURE__*/_jsxs("div", {
@@ -11613,20 +11406,6 @@ https://metzad.net/?review=recu7R502ndpO8cas
                 fontSize: 13
               },
               children: "📋 העתק כל המיילים"
-            }), /*#__PURE__*/_jsx("button", {
-              onClick: () => {
-                if (confirm("למחוק את כל הרשימה?")) {
-                  setInquiryLeads([]);
-                  try {
-                    localStorage.removeItem("shirat_leads");
-                  } catch (e) {}
-                }
-              },
-              style: {
-                ...bS("#fce4ec", "#c62828"),
-                fontSize: 13
-              },
-              children: "🗑️ נקה רשימה"
             })]
           })]
         })]
