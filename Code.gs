@@ -1339,27 +1339,20 @@ function buildReviewHtml(b) {
   return wrap(hdr("&#x2B50; שמחנו לארח אתכם!") + body + ftr());
 }
 
-// שורת פרטים במייל המתעניינים: אייקון, תווית קטנה וערך מודגש (טבלה — עובד בג'ימייל בטלפון)
-function inqInfoRow(icon, label, valueHtml) {
-  return "<tr><td width='32' valign='top' style='font-size:18px;line-height:22px;padding:0 0 12px;'>" + icon + "</td>"
-    + "<td valign='top' style='padding:0 0 12px;'>"
-    + "<div style='font-size:12px;line-height:16px;color:#8a8577;font-family:Arial,sans-serif;'>" + label + "</div>"
-    + "<div style='font-size:15px;line-height:21px;color:#2b2b2b;font-weight:700;font-family:Arial,sans-serif;'>" + valueHtml + "</div>"
-    + "</td></tr>";
+// שורת פרטים במייל המתעניינים: אייקון, תווית אפורה וערך מודגש באותה שורה (בלי עמודות — ג'ימייל בטלפון מצר עמודות)
+function inqInfoRow(icon, label, valueHtml, last) {
+  return "<p style='margin:0 0 " + (last ? "0" : "10px") + ";font-size:15px;line-height:22px;color:#2b2b2b;font-family:Arial,sans-serif;'>"
+    + icon + " <span style='color:#8a8577;font-weight:400;'>" + label + ":</span> <strong>" + valueHtml + "</strong></p>";
 }
 
-// כפתור משני במייל המתעניינים: כרטיס ירקרק ברוחב מלא, אייקון בעיגול, כותרת ושורת הסבר (משני לכפתור ההזמנה הכהה)
+// כפתור משני במייל המתעניינים: כרטיס ירקרק ברוחב מלא, ממורכז, בתא אחד (אייקון+כותרת בשורה, הסבר מתחת). משני לכפתור ההזמנה הכהה
 function inqCardBtn(url, icon, title, sub) {
-  const a = "<a href='" + url + "' style='text-decoration:none;display:block;' dir='rtl'>";
-  return "<table width='100%' cellpadding='0' cellspacing='0' dir='rtl' style='margin:0 0 10px;background:#eef5ea;border:1px solid #cfe0c8;border-radius:12px;'><tr>"
-    + "<td width='40' valign='middle' style='padding:11px 14px 11px 0;'>" + a
-    + "<span style='display:block;width:38px;height:38px;line-height:38px;text-align:center;background:#ffffff;border:1px solid #cfe0c8;border-radius:19px;font-size:19px;'>" + icon + "</span></a></td>"
-    + "<td valign='middle' style='padding:11px 12px 11px 6px;font-family:Arial,sans-serif;text-align:right;'>" + a
-    + "<span style='display:block;font-size:15px;line-height:20px;font-weight:700;color:#2d5a27;'>" + title + "</span>"
-    + "<span style='display:block;font-size:12px;line-height:17px;color:#6b7b66;'>" + sub + "</span></a></td>"
-    + "<td width='22' valign='middle' style='padding:11px 0 11px 14px;'>" + a
-    + "<span style='display:block;font-size:22px;line-height:22px;font-weight:700;color:#2d5a27;text-align:left;'>&#8249;</span></a></td>"
-    + "</tr></table>";
+  return "<table width='100%' cellpadding='0' cellspacing='0' style='margin:0 0 10px;'><tr>"
+    + "<td align='center' style='background:#eef5ea;border:1px solid #cfe0c8;border-radius:12px;'>"
+    + "<a href='" + url + "' style='display:block;text-decoration:none;padding:12px 14px;text-align:center;font-family:Arial,sans-serif;'>"
+    + "<span style='display:block;font-size:16px;line-height:22px;font-weight:700;color:#2d5a27;'>" + icon + " " + title + "</span>"
+    + "<span style='display:block;font-size:13px;line-height:18px;color:#6b7b66;margin-top:2px;'>" + sub + "</span>"
+    + "</a></td></tr></table>";
 }
 
 function buildInquiryHtml() {
@@ -1412,17 +1405,17 @@ function buildInquiryHtml() {
         "#5a9e4f"
       )
     + bx(
-        "<table width='100%' cellpadding='0' cellspacing='0' dir='rtl' style='font-family:Arial,sans-serif;'>"
-        + inqInfoRow("&#x1F4CD;", "כתובת", "<a href='https://waze.com/ul?q=%D7%A0%D7%97%D7%9C%20%D7%A7%D7%93%D7%9D%2093%20%D7%9E%D7%99%D7%A6%D7%93&amp;navigate=yes' style='color:#2d5a27;text-decoration:none;'>נחל קדם 93, מיצד</a>")
+        inqInfoRow("&#x1F4CD;", "כתובת", "<a href='https://waze.com/ul?q=%D7%A0%D7%97%D7%9C%20%D7%A7%D7%93%D7%9D%2093%20%D7%9E%D7%99%D7%A6%D7%93&amp;navigate=yes' style='color:#2d5a27;text-decoration:none;'>נחל קדם 93, מיצד</a>")
         + inqInfoRow("&#x1F552;", "שעות", "כניסה 15:00 &middot; יציאה 11:00")
-        + inqInfoRow("&#x1F319;", "במוצאי שבת", "יציאה עד שעה וחצי לאחר צאת השבת")
-        + inqInfoRow("&#x1F4DE;", "טלפון", "<a href='tel:" + HOST_PHONE.replace(/[^0-9]/g, "") + "' style='color:#2d5a27;text-decoration:none;' dir='ltr'>" + HOST_PHONE + "</a>")
-        + "</table>"
-        + "<div style='height:1px;line-height:1px;font-size:1px;background:#e4dfd3;margin:4px 0 14px;'>&nbsp;</div>"
-        + inqCardBtn("https://raw.githubusercontent.com/shirat-hatziporim/shirat-hatziporim/main/%D7%90%D7%98%D7%A8%D7%A7%D7%A6%D7%99%D7%95%D7%AA%20%D7%92%D7%95%D7%A9%20%D7%A2%D7%A6%D7%99%D7%95%D7%9F.pdf", "&#x1F5FA;", "קובץ אטרקציות", "מקומות לטייל במיצד ובסביבה &middot; PDF")
-        + inqCardBtn(SITE_URL, "&#x1F310;", "אתר הצימר", "תמונות, מחירים ופרטים נוספים"),
+        + inqInfoRow("&#x1F319;", "במוצ&quot;ש", "יציאה שעה וחצי אחרי צאת השבת")
+        + inqInfoRow("&#x1F4DE;", "טלפון", "<a href='tel:" + HOST_PHONE.replace(/[^0-9]/g, "") + "' style='color:#2d5a27;text-decoration:none;'>" + HOST_PHONE + "</a>", true),
         "#5a9e4f"
       )
+    + "<p style='font-size:15px;color:#222;font-weight:700;margin:0 0 12px;font-family:Arial,sans-serif;'>&#x1F517; קבצים וקישורים:</p>"
+    + "<table width='100%' cellpadding='0' cellspacing='0' style='margin:0 0 14px;'><tr><td>"
+    + inqCardBtn("https://raw.githubusercontent.com/shirat-hatziporim/shirat-hatziporim/main/%D7%90%D7%98%D7%A8%D7%A7%D7%A6%D7%99%D7%95%D7%AA%20%D7%92%D7%95%D7%A9%20%D7%A2%D7%A6%D7%99%D7%95%D7%9F.pdf", "&#x1F5FA;", "קובץ אטרקציות", "מקומות לטייל בסביבה (PDF)")
+    + inqCardBtn(SITE_URL, "&#x1F310;", "אתר הצימר", "תמונות, מחירים ופרטים")
+    + "</td></tr></table>"
     + "<p style='font-size:15px;color:#5a9e4f;font-weight:700;margin:0;text-align:center;font-family:Arial,sans-serif;'>&#x1F426; נשמח לארח אתכם לחוויה מיוחדת ובלתי נשכחת!</p>"
     + "</td></tr>";
   return wrap(hdr("&#x1F426; חוויית נופש רגועה, פרטית ומפנקת") + body + ftr());
