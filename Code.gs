@@ -1350,10 +1350,8 @@ function buildInquiryHtml() {
     + "<p style='margin:0 0 7px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F54D; בית כנסת הרמח&quot;ל בקרבת מקום (קבלת שבת בסגנון קרליבך)</p>"
     + "<p style='margin:0;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F46A; מתאים לזוגות ולמשפחות עד 4 נופשים</p>";
 
-  const shabat = "<p style='margin:0 0 7px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F6B0; כיור כפול</p>"
-    + "<p style='margin:0 0 7px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F372; פלטת שבת, מיחם מים ושעון שבת</p>"
-    + "<p style='margin:0 0 7px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F6CF; מיטה יהודית</p>"
-    + "<p style='margin:0;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F56F; אביזרי שבת &#8212; סכין וקרש לחלות, נרות שבת</p>";
+  const shabat = "<p style='margin:0 0 7px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F372; פלטת שבת, מיחם מים ושעון שבת</p>"
+    + "<p style='margin:0;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F56F; אביזרי שבת &#8212; קרש וסכין לחלות, מפה, פמוטות ונרות שבת</p>";
 
   const payments = "<p style='margin:0 0 7px;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F4B3; מקבלים <strong>כרטיס אשראי מילואים</strong></p>"
     + "<p style='margin:0;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F3E5; ניתן לקבל <strong>החזר מקופות החולים</strong> להבראה אחרי לידה</p>";
