@@ -3517,13 +3517,7 @@ function App() {
   };
   const [broadcastMsg, setBroadcastMsg] = useState(() => draftGet("gc_msg", ""));
   React.useEffect(() => draftSet("gc_msg", broadcastMsg), [broadcastMsg]);
-  // שידור לאורחים עם קובץ מצורף (12.9.2026) — אותו מנגנון כמו במתעניינים
-  const [gcFile, setGcFile] = useState(null);
-  const [gcSubject, setGcSubject] = useState(() => draftGet("gc_subject", "שירת הציפורים — עדכון מיוחד"));
-  React.useEffect(() => draftSet("gc_subject", gcSubject), [gcSubject]);
-  const [gcSkipLeads, setGcSkipLeads] = useState(true);
-  const [gcStatus, setGcStatus] = useState("");
-  const [gcBusy, setGcBusy] = useState(false);
+  // (21.12.2026) המייל לאורחים עבר למסך המשותף UnifiedBroadcast; כאן נשאר WhatsApp בלבד
   const [reminderPopup, setReminderPopup] = useState(null);
   const [confirmPopup, setConfirmPopup] = useState(null);
   const [reviewPopup, setReviewPopup] = useState(null);
@@ -3855,12 +3849,7 @@ function App() {
   };
   // חיפוש ברשימת המתעניינים
   const [leadSearch, setLeadSearch] = useState("");
-  // שליחת קובץ למתעניינים (מייל ישיר מהשרת)
-  const [bulkFile, setBulkFile] = useState(null);
-  const [bulkSubject, setBulkSubject] = useState(() => draftGet("bulk_subject", "מידע על צימר שירת הציפורים"));
-  React.useEffect(() => draftSet("bulk_subject", bulkSubject), [bulkSubject]);
-  const [bulkStatus, setBulkStatus] = useState("");
-  const [bulkBusy, setBulkBusy] = useState(false);
+  // (21.12.2026) המייל למתעניינים עבר למסך המשותף UnifiedBroadcast; כאן נשאר WhatsApp בלבד
   // טען מתעניינים מ-Sheets
   React.useEffect(() => {
     const cb = "cb_gl_" + Math.random().toString(36).slice(2);
@@ -6354,7 +6343,7 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
                   fontSize: 13,
                   padding: "8px 14px"
                 },
-                children: "📢 שידור"
+                children: "💬 שידור WhatsApp"
               }), /*#__PURE__*/_jsx("button", {
                 id: "ubOpenGuests",
                 onClick: openUnified,
@@ -8710,8 +8699,6 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
       });
       const all = Object.values(guestMap);
       const withPhone = all.filter(g => g.phone);
-      const optedOutCount = all.filter(g => g.email && isOptedOut(g.email)).length;
-      const withEmail = all.filter(g => g.email && !isOptedOut(g.email));
       return /*#__PURE__*/_jsx(_Fragment, {
         children: /*#__PURE__*/_jsx("div", {
           style: {
@@ -8751,7 +8738,7 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
                   color: "#1a1a2e",
                   fontWeight: 800
                 },
-                children: "📢 שידור לכל האורחים"
+                children: "💬 שידור WhatsApp לאורחים"
               }), /*#__PURE__*/_jsx("button", {
                 onClick: () => setBroadcastOpen(false),
                 style: {
@@ -8770,7 +8757,7 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
                 fontFamily: "'Heebo',sans-serif",
                 marginBottom: 14
               },
-              children: [withPhone.length, " אורחים עם טלפון · ", withEmail.length, " אורחים עם מייל", optedOutCount ? " · " + optedOutCount + " מסומנים ללא דיוור" : ""]
+              children: [withPhone.length, " אורחים עם טלפון"]
             }), /*#__PURE__*/_jsx("button", {
               type: "button",
               className: "ubOpenBanner",
@@ -8812,195 +8799,6 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
                 outline: "none",
                 marginBottom: 14
               }
-            }), /*#__PURE__*/_jsx("label", {
-              style: {
-                display: "block",
-                fontSize: 12,
-                color: "#7a6a58",
-                marginBottom: 5,
-                fontWeight: 600,
-                fontFamily: "'Heebo',sans-serif"
-              },
-              children: "נושא המייל"
-            }), /*#__PURE__*/_jsx("input", {
-              id: "gcSubject",
-              value: gcSubject,
-              onChange: e => setGcSubject(e.target.value),
-              placeholder: "נושא המייל",
-              style: {
-                width: "100%",
-                boxSizing: "border-box",
-                padding: "9px 12px",
-                borderRadius: 10,
-                border: "1.5px solid #e0d8cc",
-                fontSize: 14,
-                fontFamily: "'Heebo',sans-serif",
-                direction: "rtl",
-                marginBottom: 12,
-                outline: "none"
-              }
-            }), /*#__PURE__*/_jsxs("div", {
-              style: {
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                flexWrap: "wrap",
-                marginBottom: 10
-              },
-              children: [/*#__PURE__*/_jsx("input", {
-                id: "gcFileInput",
-                type: "file",
-                accept: "image/*,application/pdf",
-                style: {
-                  display: "none"
-                },
-                onChange: e => {
-                  const f = e.target.files && e.target.files[0];
-                  e.target.value = "";
-                  if (!f) return;
-                  if (f.size > BROADCAST_MAX_MB * 1024 * 1024) {
-                    alert("הקובץ גדול מ-" + BROADCAST_MAX_MB + "MB");
-                    return;
-                  }
-                  setGcFile(f);
-                  setGcStatus("");
-                }
-              }), /*#__PURE__*/_jsx("button", {
-                type: "button",
-                disabled: gcBusy,
-                onClick: () => document.getElementById("gcFileInput").click(),
-                style: {
-                  ...bS("#fff", "#5a4e40"),
-                  border: "1.5px dashed #c9b99a",
-                  fontSize: 13
-                },
-                children: gcFile ? "🔄 החלף קובץ" : "📎 צרף קובץ (תמונה / PDF)"
-              }), gcFile && /*#__PURE__*/_jsxs("span", {
-                style: {
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  background: "#eef5ec",
-                  color: "#2d5a27",
-                  borderRadius: 20,
-                  padding: "4px 10px",
-                  fontSize: 12,
-                  maxWidth: "100%"
-                },
-                children: [/*#__PURE__*/_jsx("span", {
-                  style: {
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                    maxWidth: 170
-                  },
-                  children: gcFile.name
-                }), /*#__PURE__*/_jsx("span", {
-                  children: "(" + (gcFile.size < 1024 * 1024 ? Math.max(1, Math.round(gcFile.size / 1024)) + "KB" : (gcFile.size / 1024 / 1024).toFixed(1) + "MB") + ")"
-                }), /*#__PURE__*/_jsx("button", {
-                  type: "button",
-                  disabled: gcBusy,
-                  "aria-label": "הסר קובץ",
-                  onClick: () => {
-                    setGcFile(null);
-                    setGcStatus("");
-                  },
-                  style: {
-                    border: "none",
-                    background: "transparent",
-                    color: "#c62828",
-                    cursor: "pointer",
-                    fontSize: 14,
-                    padding: 0
-                  },
-                  children: "✕"
-                })]
-              })]
-            }), gcFile && (() => {
-              // מי שכבר נשלח אליו מלשונית המתעניינים. השרת חוסם כפילויות לפי יומן השידורים,
-              // אבל היומן קיים רק משליחות שנעשו אחרי 12.9.2026 — הסינון הזה מכסה גם שליחות ישנות.
-              const leadSet = new Set(inquiryLeads.map(l => String(l.email || "").trim().toLowerCase()).filter(Boolean));
-              const overlap = withEmail.filter(g => leadSet.has(String(g.email).trim().toLowerCase())).length;
-              if (!overlap) return null;
-              return /*#__PURE__*/_jsxs("label", {
-                id: "gcSkipLeads",
-                style: {
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  background: "#fdf6e8",
-                  border: "1px solid #f0e2c4",
-                  borderRadius: 10,
-                  padding: "9px 12px",
-                  marginBottom: 10,
-                  fontSize: 13,
-                  color: "#7a6a58",
-                  fontFamily: "'Heebo',sans-serif",
-                  cursor: "pointer"
-                },
-                children: [/*#__PURE__*/_jsx("input", {
-                  type: "checkbox",
-                  checked: gcSkipLeads,
-                  disabled: gcBusy,
-                  onChange: e => setGcSkipLeads(e.target.checked)
-                }), "דלג על " + overlap + " אורחים שנמצאים גם ברשימת המתעניינים"]
-              });
-            })(), gcFile && /*#__PURE__*/_jsx("button", {
-              type: "button",
-              id: "gcTestSend",
-              disabled: gcBusy,
-              onClick: async () => {
-                if (gcBusy) return;
-                let last = "";
-                try {
-                  last = localStorage.getItem("shirat_broadcast_test_email") || "";
-                } catch (e) {}
-                const to = (prompt("לאיזה מייל לשלוח את הבדיקה?", last || "4103353@gmail.com") || "").trim().toLowerCase();
-                if (!to) return;
-                if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
-                  alert("כתובת מייל לא תקינה");
-                  return;
-                }
-                try {
-                  localStorage.setItem("shirat_broadcast_test_email", to);
-                } catch (e) {}
-                setGcBusy(true);
-                try {
-                  const r = await sendBroadcastWithFile({
-                    file: gcFile,
-                    subject: gcSubject.trim() || "צימר שירת הציפורים",
-                    message: broadcastMsg,
-                    emails: [to],
-                    names: ["בדיקה"],
-                    onProgress: setGcStatus,
-                    test: true
-                  });
-                  if (r.done.has(to)) setGcStatus("✅ מייל בדיקה נשלח אל " + to + ". אם הכל נראה טוב — שלחו לכולם");else setGcStatus("⚠️ מייל הבדיקה לא נשלח" + (r.failed[0] ? ": " + r.failed[0].error : ""));
-                } catch (e) {
-                  setGcStatus("⚠️ " + e.message);
-                } finally {
-                  setGcBusy(false);
-                }
-              },
-              style: {
-                ...bS("#fff8e1", "#8b6000"),
-                border: "1.5px solid #f0d58a",
-                fontSize: 13,
-                width: "100%",
-                marginBottom: 10,
-                opacity: gcBusy ? 0.6 : 1
-              },
-              children: "🧪 שלח בדיקה לעצמי"
-            }), gcStatus && /*#__PURE__*/_jsx("p", {
-              style: {
-                margin: "0 0 10px",
-                fontSize: 13,
-                fontWeight: 700,
-                lineHeight: 1.6,
-                color: gcStatus.startsWith("✅") ? "#2e7d32" : gcStatus.startsWith("⏳") ? "#8b6000" : "#c62828",
-                fontFamily: "'Heebo',sans-serif"
-              },
-              children: gcStatus
             }), /*#__PURE__*/_jsxs("div", {
               style: {
                 display: "flex",
@@ -9008,7 +8806,6 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
                 flexWrap: "wrap"
               },
               children: [/*#__PURE__*/_jsxs("button", {
-                disabled: gcBusy,
                 onClick: () => {
                   if (!broadcastMsg.trim()) {
                     alert("נא להזין תוכן הודעה");
@@ -9028,71 +8825,6 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
                   flex: 1
                 },
                 children: ["💬 WhatsApp (", withPhone.length, ")"]
-              }), withEmail.length > 0 && /*#__PURE__*/_jsxs("button", {
-                disabled: gcBusy,
-                onClick: async () => {
-                  if (!broadcastMsg.trim() && !gcFile) {
-                    alert("נא להזין תוכן הודעה");
-                    return;
-                  }
-                  const subject = gcSubject.trim() || "שירת הציפורים — עדכון מיוחד";
-                  if (!gcFile) {
-                    // בלי קובץ — כמו קודם: טיוטת Gmail עם כל הנמענים ב-BCC
-                    openEmailBcc(withEmail.map(g => g.email).join(","), encodeURIComponent(subject), encodeURIComponent(broadcastMsg));
-                    return;
-                  }
-                  if (gcBusy) return;
-                  // מייל אחד לכל אורח, עם השם שלו במקום {שם} — dedupe לפי כתובת
-                  const leadSet = new Set(inquiryLeads.map(l => String(l.email || "").trim().toLowerCase()).filter(Boolean));
-                  const seen = new Set();
-                  const targets = [];
-                  let skippedLeads = 0;
-                  withEmail.forEach(g => {
-                    const em = String(g.email).trim().toLowerCase();
-                    if (!em || seen.has(em)) return;
-                    seen.add(em);
-                    if (isOptedOut(em)) return;
-                    if (gcSkipLeads && leadSet.has(em)) {
-                      skippedLeads++;
-                      return;
-                    }
-                    targets.push({
-                      email: em,
-                      name: g.name || ""
-                    });
-                  });
-                  if (!targets.length) {
-                    alert(skippedLeads ? "כל האורחים עם מייל כבר קיבלו את הקובץ דרך רשימת המתעניינים" : "אין נמענים לשליחה");
-                    return;
-                  }
-                  const quotaNote = targets.length > 80 ? "\n\n⚠️ גוגל מגבילה את החשבון לכ-100 מיילים ביום (כולל התזכורות האוטומטיות)." : "";
-                  if (!confirm("לשלוח את \"" + gcFile.name + "\" ל-" + targets.length + " אורחים?\nנושא: " + subject + "\nכל אורח יקבל מייל אישי." + (skippedLeads ? "\nמדלג על " + skippedLeads + " שכבר קיבלו דרך המתעניינים." : "") + quotaNote)) return;
-                  setGcBusy(true);
-                  try {
-                    const r = await sendBroadcastWithFile({
-                      file: gcFile,
-                      subject,
-                      message: broadcastMsg,
-                      emails: targets.map(t => t.email),
-                      names: targets.map(t => t.name),
-                      source: "אורחים",
-                      onProgress: setGcStatus
-                    });
-                    const failedList = r.failed.filter(f => !r.done.has(f.email));
-                    if (r.quotaExceeded) setGcStatus("⚠️ הגעתם למגבלת השליחה היומית של גוגל. נשלחו " + r.done.size + " מתוך " + r.total + ". אפשר להמשיך מחר — מי שכבר קיבל לא יקבל שוב.");else if (failedList.length) setGcStatus("⚠️ נשלחו " + r.done.size + " מתוך " + r.total + ". לא נשלח אל: " + failedList.map(f => f.email).join(", "));else setGcStatus("✅ נשלחו " + (r.done.size - r.skipped.size) + " מיילים עם הקובץ" + (r.skipped.size || skippedLeads ? " · דילג על " + (r.skipped.size + skippedLeads) + " שכבר קיבלו" : ""));
-                  } catch (e) {
-                    setGcStatus("⚠️ " + e.message);
-                  } finally {
-                    setGcBusy(false);
-                  }
-                },
-                style: {
-                  ...bS("#1565c0", "#fff"),
-                  fontSize: 13,
-                  flex: 1,
-                  opacity: gcBusy ? 0.6 : 1
-                },
-                children: [gcFile ? gcBusy ? "⏳ שולח… (" : "📧 מייל + קובץ (" : "📧 מייל (", withEmail.length, ")"]
               })]
             }), /*#__PURE__*/_jsx("div", {
               style: {
@@ -9101,7 +8833,7 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
                 color: "#a09080",
                 fontFamily: "'Heebo',sans-serif"
               },
-              children: "💡 ניתן להשתמש ב- {שם} לשם אישי לכל אורח — גם ב-WhatsApp וגם במייל עם קובץ"
+              children: "💡 ניתן להשתמש ב- {שם} לשם אישי לכל אורח. שליחת מייל — במסך המשותף (הכפתור הכחול למעלה)"
             }), /*#__PURE__*/_jsx("button", {
               type: "button",
               className: "bcHistoryBtn",
@@ -11315,7 +11047,7 @@ https://metzad.net/?review=recu7R502ndpO8cas
                 color: "#1a1a2e",
                 fontFamily: "'Heebo',sans-serif"
               },
-              children: "📢 שלח הודעה לכל המתעניינים"
+              children: "💬 הודעת WhatsApp למתעניינים"
             }), /*#__PURE__*/_jsx("button", {
               type: "button",
               className: "ubOpenBanner",
@@ -11341,27 +11073,11 @@ https://metzad.net/?review=recu7R502ndpO8cas
                 marginBottom: 8
               },
               children: "📜 היסטוריית שליחות"
-            }), /*#__PURE__*/_jsx("input", {
-              id: "bulkSubject",
-              value: bulkSubject,
-              onChange: e => setBulkSubject(e.target.value),
-              placeholder: "נושא המייל",
-              style: {
-                width: "100%",
-                boxSizing: "border-box",
-                padding: "9px 12px",
-                borderRadius: 8,
-                border: "1.5px solid #e0d8cc",
-                fontSize: 13,
-                fontFamily: "'Heebo',sans-serif",
-                direction: "rtl",
-                marginBottom: 8
-              }
             }), /*#__PURE__*/_jsx("textarea", {
               id: "bulkFreeText",
               defaultValue: draftGet("bulk_msg", ""),
               onInput: e => draftSet("bulk_msg", e.target.value),
-              placeholder: "כתוב הודעה לשליחה במייל או ב-WhatsApp לכל המתעניינים...",
+              placeholder: "כתוב הודעה לשליחה ב-WhatsApp לכל המתעניינים (מייל — במסך המשותף, הכפתור הכחול למעלה)",
               style: {
                 width: "100%",
                 boxSizing: "border-box",
@@ -11378,218 +11094,9 @@ https://metzad.net/?review=recu7R502ndpO8cas
             }), /*#__PURE__*/_jsxs("div", {
               style: {
                 display: "flex",
-                alignItems: "center",
-                gap: 8,
-                flexWrap: "wrap",
-                marginBottom: 8
-              },
-              children: [/*#__PURE__*/_jsx("input", {
-                id: "bulkFileInput",
-                type: "file",
-                accept: "image/*,application/pdf",
-                style: {
-                  display: "none"
-                },
-                onChange: e => {
-                  const f = e.target.files && e.target.files[0];
-                  e.target.value = "";
-                  if (!f) return;
-                  if (f.size > BROADCAST_MAX_MB * 1024 * 1024) {
-                    alert("הקובץ גדול מ-" + BROADCAST_MAX_MB + "MB");
-                    return;
-                  }
-                  setBulkFile(f);
-                  setBulkStatus("");
-                }
-              }), /*#__PURE__*/_jsx("button", {
-                type: "button",
-                disabled: bulkBusy,
-                onClick: () => document.getElementById("bulkFileInput").click(),
-                style: {
-                  ...bS("#fff", "#5a4e40"),
-                  border: "1.5px dashed #c9b99a",
-                  fontSize: 13
-                },
-                children: bulkFile ? "🔄 החלף קובץ" : "📎 צרף קובץ (תמונה / PDF)"
-              }), bulkFile && /*#__PURE__*/_jsxs("span", {
-                style: {
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  background: "#eef5ec",
-                  color: "#2d5a27",
-                  borderRadius: 20,
-                  padding: "4px 10px",
-                  fontSize: 12,
-                  maxWidth: "100%"
-                },
-                children: [/*#__PURE__*/_jsx("span", {
-                  style: {
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                    maxWidth: 170
-                  },
-                  children: bulkFile.name
-                }), /*#__PURE__*/_jsx("span", {
-                  children: "(" + (bulkFile.size < 1024 * 1024 ? Math.max(1, Math.round(bulkFile.size / 1024)) + "KB" : (bulkFile.size / 1024 / 1024).toFixed(1) + "MB") + ")"
-                }), /*#__PURE__*/_jsx("button", {
-                  type: "button",
-                  disabled: bulkBusy,
-                  "aria-label": "הסר קובץ",
-                  onClick: () => {
-                    setBulkFile(null);
-                    setBulkStatus("");
-                  },
-                  style: {
-                    border: "none",
-                    background: "transparent",
-                    color: "#c62828",
-                    cursor: "pointer",
-                    fontSize: 14,
-                    padding: 0
-                  },
-                  children: "✕"
-                })]
-              })]
-            }), bulkFile && /*#__PURE__*/_jsx("p", {
-              style: {
-                margin: "0 0 8px",
-                fontSize: 12,
-                color: "#6b5a48",
-                lineHeight: 1.6,
-                fontFamily: "'Heebo',sans-serif"
-              },
-              children: "המייל יישלח ישירות מהמערכת: כל נמען מקבל מייל אישי עם הקובץ, בלי לראות את שאר הנמענים. ב-WhatsApp נשלח טקסט בלבד. מומלץ לשלוח קודם בדיקה לעצמכם."
-            }), bulkFile && /*#__PURE__*/_jsx("button", {
-              type: "button",
-              id: "bulkTestSend",
-              disabled: bulkBusy,
-              onClick: async () => {
-                if (bulkBusy) return;
-                let last = "";
-                try {
-                  last = localStorage.getItem("shirat_broadcast_test_email") || "";
-                } catch (e) {}
-                const to = (prompt("לאיזה מייל לשלוח את הבדיקה?", last || "4103353@gmail.com") || "").trim().toLowerCase();
-                if (!to) return;
-                if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
-                  alert("כתובת מייל לא תקינה");
-                  return;
-                }
-                try {
-                  localStorage.setItem("shirat_broadcast_test_email", to);
-                } catch (e) {}
-                setBulkBusy(true);
-                try {
-                  const r = await sendBroadcastWithFile({
-                    file: bulkFile,
-                    subject: bulkSubject.trim() || "צימר שירת הציפורים",
-                    message: document.getElementById("bulkFreeText").value,
-                    emails: [to],
-                    onProgress: setBulkStatus,
-                    test: true
-                  });
-                  if (r.done.has(to)) setBulkStatus("✅ מייל בדיקה נשלח אל " + to + ". אם הכל נראה טוב — שלחו לכולם");else setBulkStatus("⚠️ מייל הבדיקה לא נשלח" + (r.failed[0] ? ": " + r.failed[0].error : ""));
-                } catch (e) {
-                  setBulkStatus("⚠️ " + e.message);
-                } finally {
-                  setBulkBusy(false);
-                }
-              },
-              style: {
-                ...bS("#fff8e1", "#8b6000"),
-                border: "1.5px solid #f0d58a",
-                fontSize: 13,
-                width: "100%",
-                marginBottom: 8,
-                opacity: bulkBusy ? 0.6 : 1
-              },
-              children: "🧪 שלח בדיקה לעצמי"
-            }), bulkStatus && /*#__PURE__*/_jsx("p", {
-              style: {
-                margin: "0 0 8px",
-                fontSize: 13,
-                fontWeight: 700,
-                lineHeight: 1.6,
-                color: bulkStatus.startsWith("✅") ? "#2e7d32" : bulkStatus.startsWith("⏳") ? "#8b6000" : "#c62828",
-                fontFamily: "'Heebo',sans-serif"
-              },
-              children: bulkStatus
-            }), /*#__PURE__*/_jsxs("div", {
-              style: {
-                display: "flex",
                 gap: 8
               },
               children: [/*#__PURE__*/_jsxs("button", {
-                disabled: bulkBusy,
-                onClick: async () => {
-                  const selected = inquiryLeads.filter(l => l.selected && l.email);
-                  const targets = selected.length > 0 ? selected : inquiryLeads.filter(l => l.email);
-                  if (targets.length === 0) {
-                    alert("אין מיילים לשליחה");
-                    return;
-                  }
-                  const msg = document.getElementById("bulkFreeText").value;
-                  const subject = bulkSubject.trim() || "צימר שירת הציפורים";
-                  if (!bulkFile) {
-                    // בלי קובץ — ההתנהגות הקיימת: טיוטת Gmail עם כל הנמענים ב-BCC
-                    if (!msg.trim()) {
-                      alert("כתוב הודעה לשליחה");
-                      return;
-                    }
-                    const bcc = targets.map(l => l.email).filter(e => !isOptedOut(e)).join(",");
-                    window.open("https://mail.google.com/mail/?view=cm&bcc=" + encodeURIComponent(bcc) + "&su=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(msg), "_blank");
-                    return;
-                  }
-                  if (bulkBusy) return;
-                  const emails = [...new Set(targets.map(l => String(l.email).trim().toLowerCase()))].filter(e => !isOptedOut(e));
-                  if (!emails.length) {
-                    alert("כל הנמענים שנבחרו מסומנים 'ללא דיוור'");
-                    return;
-                  }
-                  const quotaNote = emails.length > 80 ? "\n\n⚠️ גוגל מגבילה את חשבון ה-Gmail לכ-100 מיילים ביום (כולל התזכורות האוטומטיות). אם תגיעו למגבלה, מי שלא קיבל יסומן ברשימה ותוכלו להמשיך מחר." : "";
-                  if (!confirm("לשלוח את \"" + bulkFile.name + "\" ל-" + emails.length + " נמענים?\nנושא: " + subject + "\nכל נמען יקבל מייל אישי." + quotaNote)) return;
-                  setBulkBusy(true);
-                  try {
-                    const r = await sendBroadcastWithFile({
-                      file: bulkFile,
-                      subject,
-                      message: msg,
-                      emails,
-                      source: "מתעניינים",
-                      onProgress: setBulkStatus
-                    });
-                    const failedList = r.failed.filter(f => !r.done.has(f.email));
-                    if (r.quotaExceeded) {
-                      const remaining = new Set(emails.filter(x => !r.done.has(x)));
-                      setInquiryLeads(prev => prev.map(l => ({
-                        ...l,
-                        selected: remaining.has(String(l.email || "").trim().toLowerCase())
-                      })));
-                      setBulkStatus("⚠️ הגעתם למגבלת השליחה היומית של גוגל. נשלחו " + r.done.size + " מתוך " + r.total + ". מי שעוד לא קיבל סומן ברשימה — לחצו שוב מחר.");
-                    } else if (failedList.length) {
-                      setBulkStatus("⚠️ נשלחו " + r.done.size + " מתוך " + r.total + ". לא נשלח אל: " + failedList.map(f => f.email).join(", "));
-                    } else {
-                      setBulkStatus("✅ נשלחו " + (r.done.size - r.skipped.size) + " מיילים עם הקובץ" + (r.skipped.size ? " · " + r.skipped.size + " כבר קיבלו אותו קודם" : ""));
-                    }
-                  } catch (e) {
-                    setBulkStatus("⚠️ " + e.message);
-                  } finally {
-                    setBulkBusy(false);
-                  }
-                },
-                style: {
-                  ...bS("#1a1a2e", "#fff"),
-                  fontSize: 13,
-                  flex: 1,
-                  opacity: bulkBusy ? 0.6 : 1
-                },
-                children: [bulkFile ? bulkBusy ? "⏳ שולח… (" : "📧 שלח מייל + קובץ (" : "📧 שלח מייל (", (() => {
-                  const s = inquiryLeads.filter(l => l.selected && l.email);
-                  return s.length > 0 ? s.length : inquiryLeads.filter(l => l.email).length;
-                })(), " נמענים)"]
-              }), /*#__PURE__*/_jsxs("button", {
                 onClick: () => {
                   const selected = inquiryLeads.filter(l => l.selected && l.phone);
                   const targets = selected.length > 0 ? selected : inquiryLeads.filter(l => l.phone);
