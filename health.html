@@ -1005,6 +1005,10 @@ async function checkAssets(g, src){
         && rc.text.indexOf("!isTest && st.sent.indexOf(to)")!==-1
         && /if \(!isTest\) \{\s*st\.sent\.push\(to\)/.test(rc.text),
         "אחרת הבדיקה הייתה חוסמת את הכתובת בשליחה האמיתית ומונעת בדיקה חוזרת");
+    chk(g, "Code.gs — מייל בדיקה רק לכתובות קבועות (ברירת מחדל: התיבה של יעקב)",
+        rc.text.indexOf('const TEST_EMAIL = "4103353@gmail.com"')!==-1
+        && rc.text.indexOf("TEST_EMAILS.indexOf(x) !== -1 ? x : TEST_EMAIL")!==-1,
+        "בדיקה שהצימר שולח לעצמו מוצגת בטלפון בלי התמונה; כתובת שרירותית לעולם לא מקבלת בדיקה");
     chk(g, "Code.gs — {שם} מוחלף לפי נמען, וללא שם לא נשאר פלייסהולדר",
         /function personalize\(text, name\)/.test(rc.text) && rc.text.indexOf("personalize(subject, name)")!==-1,
         "אורח בלי שם יקבל 'שלום,' ולא 'שלום {שם},'");

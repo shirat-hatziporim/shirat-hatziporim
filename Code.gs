@@ -6,6 +6,10 @@ const GUESTS_SHEET = "אורחים";
 const TEMPLATES_SHEET = "תבניות";
 const FROM_EMAIL = "shirathatziporim@gmail.com";
 const FROM_NAME = "צימר שירת הציפורים";
+// כתובות שמותר לשלוח אליהן מייל בדיקה של שידור. מייל שהצימר שולח לעצמו מוצג באפליקציית
+// ג'ימייל בטלפון בלי התמונה המוטמעת, ולכן ברירת המחדל היא התיבה של יעקב (בקשת יעקב 21.12.2026).
+const TEST_EMAIL = "4103353@gmail.com";
+const TEST_EMAILS = [TEST_EMAIL, FROM_EMAIL];
 const HOST_PHONE = "050-4103353";
 // קישור ישיר לטופס הביקורת של הצימר באתר הישוב (metzad.net).
 // ⚠ הפרמטר הוא **מזהה הרשומה** בטבלת "צימרים" ולא שם הצימר — יציב גם אם השם משתנה.
@@ -479,8 +483,8 @@ function broadcastSend(body) {
     const message = String(body.message || "").slice(0, 5000);
     const emails = (Array.isArray(body.emails) ? body.emails : []).slice(0, isTest ? 1 : BROADCAST_MAX_BATCH)
       .map(function(x) { return String(x || "").trim().toLowerCase(); })
-      // 🔐 מייל בדיקה — רק לכתובת העסק, לעולם לא לכתובת שרירותית
-      .map(function(x) { return isTest ? FROM_EMAIL : x; });
+      // 🔐 מייל בדיקה — רק לכתובות שב-TEST_EMAILS, לעולם לא לכתובת שרירותית
+      .map(function(x) { return isTest ? (TEST_EMAILS.indexOf(x) !== -1 ? x : TEST_EMAIL) : x; });
     // שמות מקבילים ל-emails (אופציונלי) — להחלפת {שם} בכל מייל בנפרד. רשימת המתעניינים
     // לא שולחת שמות, ואז {שם} פשוט לא מוחלף — התנהגות זהה לקודם.
     const names = Array.isArray(body.names) ? body.names : [];
