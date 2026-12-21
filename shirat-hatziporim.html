@@ -767,8 +767,20 @@ const waUnsubSet = v => { try { localStorage.setItem("shirat_wa_unsub", v ? "1" 
 function hasValidEmail(e) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e || "").trim());
 }
-function waTargets(list, noEmailOnly) {
-  return (list || []).filter(x => x && String(x.phone || "").trim() && (!noEmailOnly || !hasValidEmail(x.email)));
+// ⚠ 21.12.2026: בגיליון המתעניינים אותו טלפון מופיע כמה פעמים (גם בכתיבות שונות: 052-…, 52…, +972 …) —
+//    בלי איחוד, אותו אדם קיבל כמה הודעות. מאחדים לפי טלפון מנורמל (normPhoneOpt), הראשון נשאר.
+// emailPhones (לא חובה): טלפונים של מי שיש לו מייל במקום אחר (למשל אורח) — במצב "בלי מייל" לא נשלח להם.
+function waTargets(list, noEmailOnly, emailPhones) {
+  const seen = new Set();
+  return (list || []).filter(x => {
+    if (!x || !String(x.phone || "").trim()) return false;
+    if (noEmailOnly && hasValidEmail(x.email)) return false;
+    const k = normPhoneOpt(x.phone) || String(x.phone).replace(/\D/g, "");
+    if (noEmailOnly && emailPhones && emailPhones.has(k)) return false;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
 }
 const waNoEmailOn = () => { try { return localStorage.getItem("shirat_wa_noemail") === "1"; } catch (e) { return false; } };
 // שולח הודעות WhatsApp אחת אחרי השנייה. מדלג על "ללא דיוור" (מייל או טלפון) ומוסיף קישור הסרה.
@@ -3723,7 +3735,7 @@ function App() {
     } catch (e) {}
   };
   const waAudience = list => {
-    const count = only => waTargets(list, only).filter(x => !isOptedOut(x.email, x.phone)).length;
+    const count = only => waTargets(list, only, waEmailPhones).filter(x => !isOptedOut(x.email, x.phone)).length;
     return /*#__PURE__*/_jsx("div", {
       className: "waAudience",
       style: {
@@ -4198,6 +4210,16 @@ function App() {
     s.src = SCRIPT_URL + "?action=saveLeads&leads=" + encodeURIComponent(JSON.stringify(updated)) + "&authuser=0&callback=" + cb + "&t=" + Date.now();
     document.head.appendChild(s);
   }
+  // טלפונים של אורחים שיש להם מייל — במצב "בלי מייל" מתעניין עם אותו טלפון מקבל כבר מייל כאורח
+  const waEmailPhones = React.useMemo(() => {
+    const set = new Set();
+    [...bookings.filter(b => b.status !== "cancelled"), ...manualGuests].forEach(g => {
+      if (!hasValidEmail(g.email)) return;
+      const k = normPhoneOpt(g.phone) || String(g.phone || "").replace(/\D/g, "");
+      if (k) set.add(k);
+    });
+    return set;
+  }, [bookings, manualGuests]);
   // מחיקת מתעניין מכרטיס בלשונית האורחים — אותה מחיקה כמו ברשימת המתעניינים (סל מחזור + שמירה בגיליון)
   function deleteLead(lead) {
     const i = inquiryLeads.indexOf(lead);
@@ -9273,7 +9295,7 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
               value: broadcastMsg,
               onChange: e => setBroadcastMsg(e.target.value),
               onFocus: () => {
-                if (waUnsubOn()) getUnsubLinks(waTargets(withPhone, waNoEmail).filter(g => !isOptedOut(g.email, g.phone))).catch(() => {});
+                if (waUnsubOn()) getUnsubLinks(waTargets(withPhone, waNoEmail, waEmailPhones).filter(g => !isOptedOut(g.email, g.phone))).catch(() => {});
               },
               placeholder: "לדוגמה: שלום! יש לנו מבצע מיוחד לחודש יוני...",
               style: {
@@ -9319,7 +9341,7 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
                     alert("נא להזין תוכן הודעה");
                     return;
                   }
-                  const targets = waTargets(withPhone, waNoEmail);
+                  const targets = waTargets(withPhone, waNoEmail, waEmailPhones);
                   if (!targets.length) {
                     alert(waNoEmail ? "לכל האורחים עם טלפון יש גם מייל — שלחו להם במסך המשותף" : "אין אורחים עם טלפון");
                     return;
@@ -9331,7 +9353,7 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
                   fontSize: 13,
                   flex: 1
                 },
-                children: ["💬 WhatsApp (", waTargets(withPhone, waNoEmail).filter(g => !isOptedOut(g.email, g.phone)).length, ")"]
+                children: ["💬 WhatsApp (", waTargets(withPhone, waNoEmail, waEmailPhones).filter(g => !isOptedOut(g.email, g.phone)).length, ")"]
               })]
             }), /*#__PURE__*/_jsx("div", {
               style: {
@@ -11388,7 +11410,7 @@ https://metzad.net/?review=recu7R502ndpO8cas
               defaultValue: draftGet("bulk_msg", ""),
               onInput: e => draftSet("bulk_msg", e.target.value),
               onFocus: () => {
-                if (waUnsubOn()) getUnsubLinks(waTargets(inquiryLeads, waNoEmail).filter(l => !isOptedOut(l.email, l.phone))).catch(() => {});
+                if (waUnsubOn()) getUnsubLinks(waTargets(inquiryLeads, waNoEmail, waEmailPhones).filter(l => !isOptedOut(l.email, l.phone))).catch(() => {});
               },
               placeholder: "כתוב הודעה לשליחה ב-WhatsApp לכל המתעניינים (מייל — במסך המשותף, הכפתור הכחול למעלה)",
               style: {
@@ -11428,7 +11450,7 @@ https://metzad.net/?review=recu7R502ndpO8cas
               },
               children: [/*#__PURE__*/_jsxs("button", {
                 onClick: () => {
-                  const targets = waTargets(inquiryLeads, waNoEmail);
+                  const targets = waTargets(inquiryLeads, waNoEmail, waEmailPhones);
                   if (targets.length === 0) {
                     alert(waNoEmail ? "לכל המתעניינים עם טלפון יש גם מייל — שלחו להם במסך המשותף" : "אין טלפונים לשליחה");
                     return;
@@ -11446,7 +11468,7 @@ https://metzad.net/?review=recu7R502ndpO8cas
                   fontSize: 13,
                   flex: 1
                 },
-                children: ["💬 WhatsApp (", waTargets(inquiryLeads, waNoEmail).filter(l => !isOptedOut(l.email, l.phone)).length, " נמענים)"]
+                children: ["💬 WhatsApp (", waTargets(inquiryLeads, waNoEmail, waEmailPhones).filter(l => !isOptedOut(l.email, l.phone)).length, " נמענים)"]
               })]
             })]
           }), /*#__PURE__*/_jsxs("div", {

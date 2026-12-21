@@ -260,25 +260,27 @@ async function checkPage(g){
       "רשימה אחת בלבד — בלי שני מקומות שמציגים את אותם מתעניינים");
   chk(g, "מתעניינים — WhatsApp למתעניינים נשאר, נפתח מלשונית האורחים בסינון מתעניינים",
       src.indexOf('onClick: () => guestFilter === "leads" ? setShowLeads(true) : setBroadcastOpen(true)')!==-1
-      && src.indexOf('id: "bulkFreeText"')!==-1 && src.indexOf("const targets = waTargets(inquiryLeads, waNoEmail);")!==-1,
+      && src.indexOf('id: "bulkFreeText"')!==-1 && src.indexOf("const targets = waTargets(inquiryLeads, waNoEmail, waEmailPhones);")!==-1,
       "נשלח למתעניינים עם טלפון, חוץ מ'ללא דיוור'");
   // ── WhatsApp רק למי שאין לו מייל (21.12.2026, בקשת יעקב) ──
   chk(g, "WhatsApp — אפשרות לשלוח רק למי שאין לו מייל, בשני המסכים (אורחים ומתעניינים)",
       (src.match(/waAudience\((withPhone|inquiryLeads)\)/g) || []).length === 2
-      && src.indexOf("const targets = waTargets(withPhone, waNoEmail);")!==-1
+      && src.indexOf("const targets = waTargets(withPhone, waNoEmail, waEmailPhones);")!==-1
       && src.indexOf('localStorage.setItem("shirat_wa_noemail", v ? "1" : "0")')!==-1,
       "את מי שיש לו מייל מגיעים במסך המשותף — בלי לשלוח לו גם WhatsApp");
   {
     let ok=false, detail="";
     try {
       const a=src.indexOf("function hasValidEmail(e)"), b=src.indexOf("const waNoEmailOn = ");
-      const F=new Function(src.slice(a,b)+"; return waTargets;")();
-      const L=[{email:"a@x.com",phone:"0501111111"},{email:"",phone:"0502222222"},{email:"bad",phone:521234567},{email:"b@x.com",phone:""},{email:"",phone:""}];
-      const all=F(L,false).length, only=F(L,true).map(x=>String(x.phone)).join(",");
-      ok = a>-1 && b>a && all===3 && only==="0502222222,521234567";
-      detail = ok ? "כולם: 3 עם טלפון; בלי מייל: 2 (כולל מייל לא תקין, טלפון כמספר)" : "כולם="+all+" בלי מייל="+only;
+      const n=src.slice(src.indexOf("function normPhoneOpt(v)"), src.indexOf("// קישורי הסרה אישיים להודעות WhatsApp"));
+      const F=new Function(n+src.slice(a,b)+"; return waTargets;")();
+      const L=[{email:"a@x.com",phone:"0501111111"},{email:"",phone:"0502222222"},{email:"bad",phone:521234567},{email:"b@x.com",phone:""},{email:"",phone:""},
+               {email:"",phone:"052-123-4567"},{email:"",phone:"+972 50-222-2222"},{email:"",phone:"0503333333"}];
+      const all=F(L,false).length, only=F(L,true).map(x=>String(x.phone)).join(","), withG=F(L,true,new Set(["0503333333"])).length;
+      ok = a>-1 && b>a && all===4 && only==="0502222222,521234567,0503333333" && withG===2;
+      detail = ok ? "כפילויות טלפון מאוחדות (052-…, 52…, +972); בלי מייל כולל מייל לא תקין; אורח עם מייל לא מקבל WhatsApp" : "כולם="+all+" בלי מייל="+only+" עם אורחים="+withG;
     } catch(e){ detail="שגיאה בהרצה: "+e.message; }
-    chk(g, "WhatsApp — בחירת הנמענים בלי מייל (סימולציה)", ok, detail);
+    chk(g, "WhatsApp — בחירת הנמענים בלי מייל ואיחוד טלפונים כפולים (סימולציה)", ok, detail);
   }
   {
     const m = src.match(/function leadMatches\(l, q\) \{[\s\S]*?\n\}\n/);
@@ -311,7 +313,7 @@ async function checkPage(g){
       src.indexOf('id: "gcFileInput"')===-1 && src.indexOf('id: "bulkFileInput"')===-1
       && src.indexOf('id: "gcTestSend"')===-1 && src.indexOf('id: "bulkTestSend"')===-1
       && src.indexOf('source: "אורחים"')===-1 && src.indexOf('source: "מתעניינים"')===-1
-      && src.indexOf('children: ["💬 WhatsApp (", waTargets(withPhone, waNoEmail)')!==-1 && src.indexOf('id: "bulkFreeText"')!==-1,
+      && src.indexOf('children: ["💬 WhatsApp (", waTargets(withPhone, waNoEmail, waEmailPhones)')!==-1 && src.indexOf('id: "bulkFreeText"')!==-1,
       "השליחה במייל רק דרך 📧 מייל לאורחים ולמתעניינים; ה-WhatsApp לאורחים ולמתעניינים נשאר");
   chk(g, "אורחים — {שם} מוחלף אישית בכל מייל, וכתובות כפולות מסוננות",
       /names: info\.list\.map\(x => x\.name\)/.test(src) && src.indexOf("if (!gMap.has(em)) gMap.set(em,")!==-1,
