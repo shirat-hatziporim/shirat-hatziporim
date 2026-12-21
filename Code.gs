@@ -497,6 +497,9 @@ function broadcastSend(body) {
     const stamp = Utilities.formatDate(new Date(), "Asia/Jerusalem", "dd.MM.yyyy HH:mm");
     const blob = DriveApp.getFileById(st.fileId).getBlob().setName(st.name);
     const isImage = /^image\//.test(st.mimeType);
+    // תמונה מקישור ציבורי ולא מוטמעת (cid) — באפליקציית ג'ימייל באנדרואיד התמונה המוטמעת הופיעה
+    // שבורה (21.12.2026). אם השיתוף נכשל — חוזרים לתמונה מוטמעת כמו קודם.
+    const imgUrl = isImage ? broadcastImageUrl(st.fileId) : "";
     const res = { ok: true, sent: [], skipped: [], optedOut: [], failed: [], quotaExceeded: false };
     for (let i = 0; i < emails.length; i++) {
       const to = emails[i];
@@ -506,11 +509,11 @@ function broadcastSend(body) {
       try {
         const name = String(names[i] || "").trim();
         const msg = personalize(message, name);
-        const html = buildBroadcastHtml(msg, st.mimeType, st.name);
+        const html = buildBroadcastHtml(msg, st.mimeType, st.name, imgUrl);
         const plain = (msg.trim() ? msg.trim() + "\n\n" : "") + FROM_NAME + " | " + HOST_PHONE + "\n" + BOOKING_PAGE_URL;
         const opts = { htmlBody: html, name: FROM_NAME, replyTo: FROM_EMAIL };
-        if (isImage) opts.inlineImages = { broadcastimg: blob };
-        else opts.attachments = [blob];
+        if (!isImage) opts.attachments = [blob];
+        else if (!imgUrl) opts.inlineImages = { broadcastimg: blob };
         GmailApp.sendEmail(to, personalize(subject, name), plain, opts);
         res.sent.push(to);
         if (!isTest) {
@@ -568,14 +571,14 @@ function escHtml(s) {
 
 // גוף מייל התפוצה. תמונה מוטמעת בראש המייל (cid:broadcastimg) — המודעה עצמה היא הכותרת.
 // קובץ שאינו תמונה (PDF) מצורף, ובראש המייל מופיע הלוגו הטקסטואלי הרגיל.
-function buildBroadcastHtml(message, mimeType, name) {
+function buildBroadcastHtml(message, mimeType, name, imgUrl) {
   const isImage = /^image\//.test(String(mimeType || ""));
   const text = String(message || "").trim();
   const paras = text ? escHtml(text).split(/\n{2,}/).map(function(p) {
     return "<p style='font-size:15px;color:#333;margin:0 0 14px;line-height:1.8;font-family:Arial,sans-serif;'>" + p.replace(/\n/g, "<br>") + "</p>";
   }).join("") : "";
   const top = isImage
-    ? "<tr><td style='padding:0;line-height:0;'><img src='cid:broadcastimg' alt='צימר שירת הציפורים' width='600' style='display:block;width:100%;max-width:600px;height:auto;border:0;'></td></tr>"
+    ? "<tr><td style='padding:0;line-height:0;'><img src='" + (imgUrl ? escHtml(imgUrl) : "cid:broadcastimg") + "' alt='צימר שירת הציפורים' width='600' style='display:block;width:100%;max-width:600px;height:auto;border:0;'></td></tr>"
     : hdr("&#x1F426; עדכון מצימר שירת הציפורים");
   const attach = isImage ? "" : bx("<p style='margin:0;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F4CE; מצורף קובץ: <strong>" + escHtml(name || "") + "</strong></p>", "#c8860a");
   const body = "<tr><td style='padding:24px 24px 28px;font-family:Arial,sans-serif;'>"
@@ -590,6 +593,19 @@ function buildBroadcastHtml(message, mimeType, name) {
     + "<p class='optout' style='margin:0;font-size:11px!important;line-height:1.5!important;color:#aaa;text-align:center;font-family:Arial,sans-serif;-webkit-text-size-adjust:100%;text-size-adjust:100%;'>לא מעוניינים לקבל מאיתנו עדכונים?<br>השיבו למייל זה ונסיר אתכם מהרשימה.</p>"
     + "</td></tr></table>";
   return wrap(top + body + ftr() + optout);
+}
+
+// קישור ציבורי לתמונת השידור (צפייה בלבד, רק לקובץ הזה). ריק אם השיתוף נכשל.
+function broadcastImageUrl(fileId) {
+  try {
+    const f = DriveApp.getFileById(fileId);
+    if (f.getSharingAccess() !== DriveApp.Access.ANYONE_WITH_LINK) {
+      f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    }
+    return "https://lh3.googleusercontent.com/d/" + fileId + "=w1200";
+  } catch (err) {
+    return "";
+  }
 }
 
 // ── שמירה בחלקים (CacheService) ───────────────────────────────────────────────

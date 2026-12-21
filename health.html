@@ -1012,6 +1012,11 @@ async function checkAssets(g, src){
         rc.text.indexOf('const TEST_EMAIL = "4103353@gmail.com"')!==-1
         && rc.text.indexOf("TEST_EMAILS.indexOf(x) !== -1 ? x : TEST_EMAIL")!==-1,
         "בדיקה שהצימר שולח לעצמו מוצגת בטלפון בלי התמונה; כתובת שרירותית לעולם לא מקבלת בדיקה");
+    chk(g, "Code.gs — תמונת שידור מקישור ציבורי, עם חזרה לתמונה מוטמעת",
+        /function broadcastImageUrl\(fileId\)/.test(rc.text)
+        && rc.text.indexOf("lh3.googleusercontent.com/d/")!==-1
+        && rc.text.indexOf("else if (!imgUrl) opts.inlineImages")!==-1,
+        "תמונה מוטמעת (cid) הופיעה שבורה בג'ימייל באנדרואיד");
     chk(g, "Code.gs — {שם} מוחלף לפי נמען, וללא שם לא נשאר פלייסהולדר",
         /function personalize\(text, name\)/.test(rc.text) && rc.text.indexOf("personalize(subject, name)")!==-1,
         "אורח בלי שם יקבל 'שלום,' ולא 'שלום {שם},'");
