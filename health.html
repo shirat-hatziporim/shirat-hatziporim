@@ -319,11 +319,58 @@ async function checkPage(g){
   chk(g, "מתעניינים — רשומות ריקות (שורות שרד) מסוננות בטעינה",
       /const cleanLeads = arr =>/.test(src) && src.indexOf("cleanLeads(JSON.parse(s))")!==-1 && src.indexOf("const clean = cleanLeads(r);")!==-1,
       "התקלה מ-12.9.2026: הרשימה הוצגה כעשרות שורות ריקות");
-  chk(g, "שידור — היסטוריית שליחות זמינה משתי הלשוניות",
-      (src.match(/className: "bcHistoryBtn"/g) || []).length === 2
+  chk(g, "שידור — היסטוריית שליחות זמינה מכל מסכי השידור (אורחים, מתעניינים, משותף)",
+      (src.match(/className: "bcHistoryBtn"/g) || []).length >= 3
       && src.indexOf('action=getBroadcastHistory')!==-1
       && /source: "מתעניינים"/.test(src) && /source: "אורחים"/.test(src),
       "כל שידור נרשם עם המקור שלו");
+  // ── מסך שידור משותף לאורחים ולמתעניינים (21.12.2026) ──
+  chk(g, "שידור משותף — מסך אחד: קובץ משותף, נושא וטקסט לכל קבוצה, בדיקה לכל נוסח",
+      /function UnifiedBroadcast\(/.test(src) && src.indexOf('id: "ubFileInput"')!==-1
+      && src.indexOf('id: "ub_" + g + "_subject"')!==-1 && src.indexOf('id: "ub_" + g + "_msg"')!==-1
+      && src.indexOf('className: "ubTestSend"')!==-1 && src.indexOf('id: "ubSend"')!==-1,
+      "בקשת יעקב 21.12.2026 — במקום לשלוח משני מסכים נפרדים");
+  chk(g, "שידור משותף — נגיש מלשונית האורחים ומרשימת המתעניינים",
+      src.indexOf('id: "ubOpenGuests"')!==-1 && src.indexOf('id: "ubOpenFromGuests"')!==-1
+      && src.indexOf('id: "ubOpenFromLeads"')!==-1 && src.indexOf("ubOpen && /*#__PURE__*/_jsx(UnifiedBroadcast")!==-1,
+      "המסכים הישנים נשארו (כולל WhatsApp)");
+  chk(g, "שידור משותף — הנוסחים נשמרים כטיוטה, ומתחילים מהנוסח של המסכים הישנים",
+      src.indexOf('draftSet("ub_g_msg", gMsg)')!==-1 && src.indexOf('draftSet("ub_l_msg", lMsg)')!==-1
+      && src.indexOf('draftSet("ub_g_subject", gSubject)')!==-1 && src.indexOf('draftSet("ub_l_subject", lSubject)')!==-1
+      && src.indexOf('draftGet("ub_g_msg", draftGet("gc_msg", ""))')!==-1 && src.indexOf('draftGet("ub_l_msg", draftGet("bulk_msg", ""))')!==-1);
+  chk(g, "שידור משותף — כל קבוצה נרשמת בהיסטוריה עם המקור שלה, דרך אותו מנגנון שליחה",
+      /source:\s*info\.label/.test(src) && /label: "אורחים"/.test(src) && /label: "מתעניינים"/.test(src)
+      && /emails: info\.list\.map\(x => x\.email\)/.test(src) && /names: info\.list\.map\(x => x\.name\)/.test(src),
+      "מנות של 5, דילוג על מי שכבר קיבל את הקובץ, 'ללא דיוור' נאכף גם בשרת");
+  chk(g, "שידור — נקודת ההמשך נשמרת לכל נוסח בנפרד (לא נדרסת בין שתי הקבוצות)",
+      src.indexOf("let resumeMap = {};")!==-1 && src.indexOf("resumeMap[fileKey] = {")!==-1
+      && src.indexOf("localStorage.removeItem(BROADCAST_RESUME_KEY)")===-1,
+      "לחיצה חוזרת אחרי תקלה ממשיכה את אותה שליחה בשתי הקבוצות");
+  {
+    const m = src.match(/function buildUnifiedTargets\(guests, leads, opts\) \{[\s\S]*?\n\}\n/);
+    let ok = false, detail = "buildUnifiedTargets לא נמצא בקוד";
+    if (m){
+      try {
+        const f = new Function(m[0] + "; return buildUnifiedTargets;")();
+        const G = [{name:"דוד",email:"A@x.com"},{name:"",email:"a@x.com"},{name:"שרה",email:"s@x.com"},{name:"x",email:""},{name:"חסום",email:"out@x.com"}];
+        const L = [{email:"a@x.com"},{email:"l1@x.com"},{email:"out@x.com"},{email:"bad"},{email:"L1@x.com"}];
+        const out = e => e === "out@x.com";
+        const em = arr => arr.map(x => x.email).join(",");
+        const r1 = f(G, L, {guests:true, leads:true, overlapTo:"guests", isOptedOut:out});
+        const r2 = f(G, L, {guests:true, leads:true, overlapTo:"leads", isOptedOut:out});
+        const r3 = f(G, L, {guests:false, leads:true, overlapTo:"guests", isOptedOut:out});
+        const fails = [];
+        if (em(r1.guests) !== "a@x.com,s@x.com" || em(r1.leads) !== "l1@x.com") fails.push("חפיפה לנוסח האורחים");
+        if (r1.guests[0].name !== "דוד") fails.push("שם האורח");
+        if (em(r2.guests) !== "s@x.com" || em(r2.leads) !== "a@x.com,l1@x.com") fails.push("חפיפה לנוסח המתעניינים");
+        if (em(r3.guests) !== "" || em(r3.leads) !== "a@x.com,l1@x.com") fails.push("קבוצה אחת בלבד");
+        if (r1.overlap !== 1 || r1.optedOut !== 1) fails.push("ספירת חפיפה/ללא דיוור");
+        ok = fails.length === 0;
+        detail = ok ? "אף כתובת לא מקבלת פעמיים; 'ללא דיוור', כתובות לא תקינות ואותיות גדולות מטופלים" : "נכשלו: " + fails.join(", ");
+      } catch(e){ detail = "שגיאה בהרצה: " + e.message; }
+    }
+    chk(g, "שידור משותף — חלוקת הנמענים בין הקבוצות בלי כפילויות (סימולציה)", ok, detail);
+  }
   chk(g, "מתעניינים — כפתור 'שלח בדיקה לעצמי' קיים ושולח במצב בדיקה",
       src.indexOf('id: "bulkTestSend"')!==-1 && /test:\s*true/.test(src) && src.indexOf("attempt < (test ? 1 : 3)")!==-1,
       "נמען אחד, בלי ניסיון חוזר אוטומטי (לא יישלחו כמה מיילי בדיקה)");

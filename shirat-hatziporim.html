@@ -1036,18 +1036,28 @@ async function sendBroadcastWithFile({
   // מזהה הקובץ ליומן השידורים בשרת (שם|גודל, בלי נושא/טקסט) — כך אותה מודעה שנשלחת
   // מלשונית המתעניינים ומלשונית האורחים נחשבת שידור אחד, ומי שכבר קיבל לא יקבל שוב.
   const logKey = file.name + "|" + file.size;
-  let campaign = null;
+  // ⭐ (21.12.2026) מפה של כמה שליחות פתוחות — לפי fileKey — ולא שליחה אחת: במסך המשותף
+  // נשלחים שני נוסחים ברצף, ושליחת הנוסח השני לא אמורה למחוק את נקודת ההמשך של הראשון.
+  const RESUME_MAX_AGE = 5.5 * 3600 * 1000;
+  let resumeMap = {};
   try {
     const saved = JSON.parse(localStorage.getItem(BROADCAST_RESUME_KEY) || "null");
-    if (saved && saved.fileKey === fileKey && Date.now() - saved.at < 5.5 * 3600 * 1000) campaign = saved.campaign;
+    if (saved && saved.fileKey && saved.campaign) resumeMap[saved.fileKey] = saved; // הפורמט הישן — רשומה אחת
+    else if (saved && typeof saved === "object") resumeMap = saved;
   } catch (e) {}
+  Object.keys(resumeMap).forEach(k => {
+    const v = resumeMap[k];
+    if (!v || !v.campaign || !(Date.now() - v.at < RESUME_MAX_AGE)) delete resumeMap[k];
+  });
+  let campaign = resumeMap[fileKey] ? resumeMap[fileKey].campaign : null;
   if (!campaign) campaign = "bc" + Date.now();
+  resumeMap[fileKey] = {
+    campaign,
+    fileKey,
+    at: resumeMap[fileKey] ? resumeMap[fileKey].at : Date.now()
+  };
   try {
-    localStorage.setItem(BROADCAST_RESUME_KEY, JSON.stringify({
-      campaign,
-      fileKey,
-      at: Date.now()
-    }));
+    localStorage.setItem(BROADCAST_RESUME_KEY, JSON.stringify(resumeMap));
   } catch (e) {}
   // אם הקובץ כבר עלה בשליחה קודמת של אותו קמפיין (בדיקה, או ניסיון שנקטע) — לא מעלים שוב
   const pre = await getBroadcastStatus(campaign);
@@ -1102,7 +1112,8 @@ async function sendBroadcastWithFile({
         lastErr = e;
         if (/expired/.test(e.message)) {
           try {
-            localStorage.removeItem(BROADCAST_RESUME_KEY);
+            delete resumeMap[fileKey];
+            localStorage.setItem(BROADCAST_RESUME_KEY, JSON.stringify(resumeMap));
           } catch (x) {}
           throw new Error("הקובץ כבר לא שמור בשרת — לחצו שוב על שליחה");
         }
@@ -2860,6 +2871,565 @@ function draftSet(key, value) {
     localStorage.setItem("shirat_draft_" + key, value);
   } catch (e) {}
 }
+
+// ⭐ שידור מייל משותף לאורחים ולמתעניינים (בקשת יעקב 21.12.2026) — מסך אחד: קובץ אחד לכולם,
+// נושא וטקסט נפרדים לכל קבוצה, בדיקה לכל נוסח, טיוטה שנשמרת, ומי שמופיע בשתי הרשימות מקבל
+// מייל אחד בלבד. השליחה עצמה עוברת דרך sendBroadcastWithFile — אותו מנגנון של המסכים הישנים
+// (מנות של 5, יומן "כבר קיבל" בשרת לפי הקובץ, היסטוריה עם המקור "אורחים"/"מתעניינים").
+// buildUnifiedTargets — טהורה (בלי React), כדי ש-health.html יוכל להריץ אותה כסימולציה.
+function buildUnifiedTargets(guests, leads, opts) {
+  const norm = e => String(e || "").trim().toLowerCase();
+  const valid = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+  const isOut = opts && opts.isOptedOut ? opts.isOptedOut : () => false;
+  const useG = !!(opts && opts.guests), useL = !!(opts && opts.leads);
+  const overlapTo = opts && opts.overlapTo === "leads" ? "leads" : "guests";
+  const gMap = new Map(), lMap = new Map();
+  let optedOut = 0;
+  const outSeen = new Set();
+  (guests || []).forEach(g => {
+    const em = norm(g && g.email);
+    if (!em || !valid(em)) return;
+    if (isOut(em)) { if (!outSeen.has(em)) { outSeen.add(em); optedOut++; } return; }
+    if (!gMap.has(em)) gMap.set(em, String(g.name || "").trim());
+    else if (!gMap.get(em) && g.name) gMap.set(em, String(g.name).trim());
+  });
+  (leads || []).forEach(l => {
+    const em = norm(l && l.email);
+    if (!em || !valid(em)) return;
+    if (isOut(em)) { if (!outSeen.has(em)) { outSeen.add(em); optedOut++; } return; }
+    if (!lMap.has(em)) lMap.set(em, String(l.name || "").trim());
+  });
+  const both = [...gMap.keys()].filter(em => lMap.has(em));
+  const bothSet = new Set(both);
+  const guestsOut = [], leadsOut = [];
+  if (useG) gMap.forEach((name, em) => {
+    if (useL && bothSet.has(em) && overlapTo === "leads") return;
+    guestsOut.push({ email: em, name });
+  });
+  if (useL) lMap.forEach((name, em) => {
+    if (useG && bothSet.has(em) && overlapTo === "guests") return;
+    leadsOut.push({ email: em, name: name || gMap.get(em) || "" });
+  });
+  return {
+    guests: guestsOut,
+    leads: leadsOut,
+    overlap: both.length,
+    optedOut,
+    guestsTotal: gMap.size,
+    leadsTotal: lMap.size
+  };
+}
+function UnifiedBroadcast({
+  guests,
+  leads,
+  isOptedOut,
+  onClose,
+  onHistory,
+  busyRef
+}) {
+  const [file, setFile] = React.useState(null);
+  const [useGuests, setUseGuests] = React.useState(() => draftGet("ub_use_guests", "1") === "1");
+  const [useLeads, setUseLeads] = React.useState(() => draftGet("ub_use_leads", "1") === "1");
+  const [overlapTo, setOverlapTo] = React.useState(() => draftGet("ub_overlap", "guests"));
+  // הטיוטה הראשונה נטענת מהנוסח שנכתב במסכים הישנים (gc_* / bulk_*), כדי שלא להתחיל מאפס
+  const [gSubject, setGSubject] = React.useState(() => draftGet("ub_g_subject", draftGet("gc_subject", "שירת הציפורים — עדכון מיוחד")));
+  const [gMsg, setGMsg] = React.useState(() => draftGet("ub_g_msg", draftGet("gc_msg", "")));
+  const [lSubject, setLSubject] = React.useState(() => draftGet("ub_l_subject", draftGet("bulk_subject", "מידע על צימר שירת הציפורים")));
+  const [lMsg, setLMsg] = React.useState(() => draftGet("ub_l_msg", draftGet("bulk_msg", "")));
+  React.useEffect(() => draftSet("ub_use_guests", useGuests ? "1" : "0"), [useGuests]);
+  React.useEffect(() => draftSet("ub_use_leads", useLeads ? "1" : "0"), [useLeads]);
+  React.useEffect(() => draftSet("ub_overlap", overlapTo), [overlapTo]);
+  React.useEffect(() => draftSet("ub_g_subject", gSubject), [gSubject]);
+  React.useEffect(() => draftSet("ub_g_msg", gMsg), [gMsg]);
+  React.useEffect(() => draftSet("ub_l_subject", lSubject), [lSubject]);
+  React.useEffect(() => draftSet("ub_l_msg", lMsg), [lMsg]);
+  const [status, setStatus] = React.useState("");
+  const [busy, setBusyState] = React.useState(false);
+  const setBusy = v => {
+    if (busyRef) busyRef.current = v;
+    setBusyState(v);
+  };
+  const t = buildUnifiedTargets(guests, leads, {
+    guests: useGuests,
+    leads: useLeads,
+    overlapTo,
+    isOptedOut
+  });
+  const totalCount = t.guests.length + t.leads.length;
+  const mailsCount = n => n === 1 ? "מייל אחד" : n + " מיילים";
+  const font = "'Heebo',sans-serif";
+  const lbl = {
+    display: "block",
+    fontSize: 12,
+    color: "#7a6a58",
+    margin: "8px 0 4px",
+    fontWeight: 600,
+    fontFamily: font
+  };
+  const inp = {
+    width: "100%",
+    boxSizing: "border-box",
+    padding: "9px 12px",
+    borderRadius: 10,
+    border: "1.5px solid #e0d8cc",
+    fontSize: 14,
+    fontFamily: font,
+    direction: "rtl",
+    outline: "none",
+    background: "#fff"
+  };
+  const close = () => {
+    if (busy) {
+      alert("השליחה עדיין רצה — חכו לסיום לפני שסוגרים את המסך");
+      return;
+    }
+    onClose();
+  };
+  const groupInfo = g => g === "guests" ? {
+    label: "אורחים",
+    subject: gSubject.trim() || "שירת הציפורים — עדכון מיוחד",
+    message: gMsg,
+    list: t.guests
+  } : {
+    label: "מתעניינים",
+    subject: lSubject.trim() || "צימר שירת הציפורים",
+    message: lMsg,
+    list: t.leads
+  };
+  const sendTest = async g => {
+    if (busy) return;
+    if (!file) {
+      alert("צרפו קודם תמונה או PDF — מייל הבדיקה נשלח עם הקובץ");
+      return;
+    }
+    const info = groupInfo(g);
+    let last = "";
+    try {
+      last = localStorage.getItem("shirat_broadcast_test_email") || "";
+    } catch (e) {}
+    const to = (prompt("לאיזה מייל לשלוח את הבדיקה של נוסח ה" + info.label + "?", last || "4103353@gmail.com") || "").trim().toLowerCase();
+    if (!to) return;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+      alert("כתובת מייל לא תקינה");
+      return;
+    }
+    try {
+      localStorage.setItem("shirat_broadcast_test_email", to);
+    } catch (e) {}
+    setBusy(true);
+    try {
+      const r = await sendBroadcastWithFile({
+        file,
+        subject: info.subject,
+        message: info.message,
+        emails: [to],
+        names: [g === "guests" ? "בדיקה" : ""],
+        onProgress: s => setStatus(info.label + ": " + s),
+        test: true
+      });
+      if (r.done.has(to)) setStatus("✅ מייל בדיקה עם נוסח ה" + info.label + " נשלח אל " + to);else setStatus("⚠️ מייל הבדיקה לא נשלח" + (r.failed[0] ? ": " + r.failed[0].error : ""));
+    } catch (e) {
+      setStatus("⚠️ " + e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const sendAll = async () => {
+    if (busy) return;
+    const order = [];
+    if (useGuests) order.push("guests");
+    if (useLeads) order.push("leads");
+    if (!order.length) {
+      alert("סמנו לפחות קבוצה אחת");
+      return;
+    }
+    if (!totalCount) {
+      alert("אין נמענים לשליחה");
+      return;
+    }
+    if (!file) {
+      alert("צרפו תמונה או PDF. בלי קובץ אפשר לפתוח טיוטה בג'ימייל לכל קבוצה (הכפתורים למטה).");
+      return;
+    }
+    const empty = order.map(groupInfo).filter(i => i.list.length && !i.message.trim());
+    if (empty.length && !confirm("אין טקסט בנוסח ה" + empty.map(i => i.label).join(" וה") + ". לשלוח רק עם התמונה?")) return;
+    const lines = order.map(groupInfo).filter(i => i.list.length).map(i => "• " + i.label + ": " + mailsCount(i.list.length) + " · נושא: " + i.subject);
+    const quotaNote = totalCount > 80 ? "\n\n⚠️ גוגל מגבילה את החשבון לכ-100 מיילים ביום (כולל התזכורות האוטומטיות). אם תגיעו למגבלה — לוחצים שוב מחר, ומי שכבר קיבל ידלג." : "";
+    if (!confirm("לשלוח את \"" + file.name + "\" ל-" + totalCount + " נמענים?\n" + lines.join("\n") + (useGuests && useLeads && t.overlap ? "\n" + t.overlap + " שמופיעים בשתי הרשימות יקבלו מייל אחד בלבד." : "") + "\nכל נמען מקבל מייל אישי." + quotaNote)) return;
+    setBusy(true);
+    const results = [];
+    try {
+      for (const g of order) {
+        const info = groupInfo(g);
+        if (!info.list.length) continue;
+        const r = await sendBroadcastWithFile({
+          file,
+          subject: info.subject,
+          message: info.message,
+          emails: info.list.map(x => x.email),
+          names: info.list.map(x => x.name),
+          source: info.label,
+          onProgress: s => setStatus(info.label + ": " + s)
+        });
+        const failedList = r.failed.filter(f => !r.done.has(f.email));
+        results.push({
+          info,
+          r,
+          failedList
+        });
+        if (r.quotaExceeded) break;
+      }
+      const parts = results.map(({
+        info,
+        r,
+        failedList
+      }) => {
+        const sent = r.done.size - r.skipped.size;
+        return info.label + ": נשלחו " + sent + (r.skipped.size ? " · דילג על " + r.skipped.size + " שכבר קיבלו" : "") + (failedList.length ? " · לא נשלח אל: " + failedList.map(f => f.email).join(", ") : "");
+      });
+      const quota = results.some(x => x.r.quotaExceeded);
+      const anyFail = results.some(x => x.failedList.length);
+      if (quota) {
+        const sentGroups = new Set(results.map(x => x.info.label));
+        const notStarted = order.map(groupInfo).filter(i => i.list.length && !sentGroups.has(i.label)).map(i => i.label);
+        setStatus("⚠️ הגעתם למגבלת השליחה היומית של גוגל.\n" + parts.join("\n") + (notStarted.length ? "\nלא התחיל: " + notStarted.join(", ") : "") + "\nאפשר ללחוץ שוב מחר — מי שכבר קיבל לא יקבל שוב.");
+      } else setStatus((anyFail ? "⚠️ " : "✅ ") + parts.join("\n"));
+    } catch (e) {
+      setStatus("⚠️ " + e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const openDraft = g => {
+    const info = groupInfo(g);
+    if (!info.list.length) {
+      alert("אין נמענים בקבוצה הזו");
+      return;
+    }
+    if (!info.message.trim()) {
+      alert("כתבו טקסט לנוסח ה" + info.label);
+      return;
+    }
+    openEmailBcc(info.list.map(x => x.email).join(","), encodeURIComponent(info.subject), encodeURIComponent(info.message.replace(/ *\{שם\}/g, "")));
+  };
+  const groupCard = (g, on, setOn, subject, setSubject, msg, setMsg, count, total, color, title, hint) => /*#__PURE__*/_jsxs("div", {
+    className: "ubGroup",
+    style: {
+      border: "1.5px solid " + (on ? color : "#e8e2d8"),
+      borderRadius: 14,
+      padding: "12px 14px",
+      marginBottom: 12,
+      background: on ? "#fff" : "#faf8f5",
+      opacity: on ? 1 : 0.75
+    },
+    children: [/*#__PURE__*/_jsxs("label", {
+      style: {
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        cursor: "pointer",
+        fontFamily: font,
+        fontWeight: 800,
+        fontSize: 15,
+        color: "#1a1a2e"
+      },
+      children: [/*#__PURE__*/_jsx("input", {
+        type: "checkbox",
+        id: "ub_" + g + "_on",
+        checked: on,
+        disabled: busy,
+        onChange: e => setOn(e.target.checked)
+      }), title, /*#__PURE__*/_jsx("span", {
+        style: {
+          fontWeight: 500,
+          fontSize: 12,
+          color: "#8a7e6e"
+        },
+        children: on ? "(" + count + " יקבלו" + (count !== total ? " מתוך " + total : "") + ")" : "(" + total + " עם מייל)"
+      })]
+    }), on && /*#__PURE__*/_jsxs(_Fragment, {
+      children: [/*#__PURE__*/_jsx("label", {
+        style: lbl,
+        children: "נושא המייל"
+      }), /*#__PURE__*/_jsx("input", {
+        id: "ub_" + g + "_subject",
+        value: subject,
+        disabled: busy,
+        onChange: e => setSubject(e.target.value),
+        placeholder: "נושא המייל",
+        style: inp
+      }), /*#__PURE__*/_jsx("label", {
+        style: lbl,
+        children: "תוכן ההודעה"
+      }), /*#__PURE__*/_jsx("textarea", {
+        id: "ub_" + g + "_msg",
+        value: msg,
+        disabled: busy,
+        onChange: e => setMsg(e.target.value),
+        placeholder: "הטקסט שיופיע מתחת לתמונה",
+        style: {
+          ...inp,
+          minHeight: 110,
+          resize: "vertical",
+          lineHeight: 1.6
+        }
+      }), /*#__PURE__*/_jsx("div", {
+        style: {
+          fontSize: 11,
+          color: "#a09080",
+          fontFamily: font,
+          margin: "4px 0 8px"
+        },
+        children: hint
+      }), file ? /*#__PURE__*/_jsx("button", {
+        type: "button",
+        className: "ubTestSend",
+        disabled: busy,
+        onClick: () => sendTest(g),
+        style: {
+          ...bS("#fff8e1", "#8b6000"),
+          border: "1.5px solid #f0d58a",
+          fontSize: 13,
+          width: "100%",
+          opacity: busy ? 0.6 : 1
+        },
+        children: "🧪 שלח לי בדיקה של הנוסח הזה"
+      }) : /*#__PURE__*/_jsx("button", {
+        type: "button",
+        disabled: busy,
+        onClick: () => openDraft(g),
+        style: {
+          ...bS("#fff", "#5a4e40"),
+          border: "1.5px solid #e0d8cc",
+          fontSize: 13,
+          width: "100%"
+        },
+        children: "📝 בלי קובץ: פתח טיוטה בג'ימייל (" + count + " ב-BCC)"
+      })]
+    })]
+  });
+  return /*#__PURE__*/_jsx("div", {
+    id: "unifiedBroadcast",
+    style: {
+      position: "fixed",
+      inset: 0,
+      background: "rgba(20,20,35,.55)",
+      zIndex: 250,
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center"
+    },
+    onClick: close,
+    children: /*#__PURE__*/_jsxs("div", {
+      onClick: e => e.stopPropagation(),
+      style: {
+        background: "#fff",
+        borderRadius: 20,
+        width: "min(540px,96vw)",
+        maxHeight: "92vh",
+        overflowY: "auto",
+        boxShadow: "0 24px 80px rgba(0,0,0,.22)",
+        direction: "rtl",
+        padding: "22px 22px"
+      },
+      children: [/*#__PURE__*/_jsxs("div", {
+        style: {
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          marginBottom: 6
+        },
+        children: [/*#__PURE__*/_jsx("h2", {
+          style: {
+            margin: 0,
+            fontSize: 18,
+            fontFamily: font,
+            color: "#1a1a2e",
+            fontWeight: 800
+          },
+          children: "📧 מייל לאורחים ולמתעניינים"
+        }), /*#__PURE__*/_jsx("button", {
+          onClick: close,
+          "aria-label": "סגור",
+          style: {
+            border: "none",
+            background: "none",
+            fontSize: 22,
+            cursor: "pointer",
+            color: "#aaa"
+          },
+          children: "✕"
+        })]
+      }), /*#__PURE__*/_jsx("p", {
+        style: {
+          margin: "0 0 12px",
+          fontSize: 13,
+          color: "#8a7e6e",
+          lineHeight: 1.6,
+          fontFamily: font
+        },
+        children: "תמונה אחת לכולם, ונושא וטקסט לכל קבוצה. מי שמופיע בשתי הרשימות מקבל מייל אחד בלבד. הנוסחים נשמרים בדפדפן לפעם הבאה."
+      }), /*#__PURE__*/_jsxs("div", {
+        style: {
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          flexWrap: "wrap",
+          marginBottom: 12
+        },
+        children: [/*#__PURE__*/_jsx("input", {
+          id: "ubFileInput",
+          type: "file",
+          accept: "image/*,application/pdf",
+          style: {
+            display: "none"
+          },
+          onChange: e => {
+            const f = e.target.files && e.target.files[0];
+            e.target.value = "";
+            if (!f) return;
+            if (f.size > BROADCAST_MAX_MB * 1024 * 1024) {
+              alert("הקובץ גדול מ-" + BROADCAST_MAX_MB + "MB");
+              return;
+            }
+            setFile(f);
+            setStatus("");
+          }
+        }), /*#__PURE__*/_jsx("button", {
+          type: "button",
+          disabled: busy,
+          onClick: () => document.getElementById("ubFileInput").click(),
+          style: {
+            ...bS("#fff", "#5a4e40"),
+            border: "1.5px dashed #c9b99a",
+            fontSize: 13
+          },
+          children: file ? "🔄 החלף קובץ" : "📎 צרף תמונה / PDF (משותף לשתי הקבוצות)"
+        }), file && /*#__PURE__*/_jsxs("span", {
+          style: {
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 6,
+            background: "#eef5ec",
+            color: "#2d5a27",
+            borderRadius: 20,
+            padding: "4px 10px",
+            fontSize: 12,
+            maxWidth: "100%"
+          },
+          children: [/*#__PURE__*/_jsx("span", {
+            style: {
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+              maxWidth: 170
+            },
+            children: file.name
+          }), /*#__PURE__*/_jsx("span", {
+            children: "(" + (file.size < 1024 * 1024 ? Math.max(1, Math.round(file.size / 1024)) + "KB" : (file.size / 1024 / 1024).toFixed(1) + "MB") + ")"
+          }), /*#__PURE__*/_jsx("button", {
+            type: "button",
+            disabled: busy,
+            "aria-label": "הסר קובץ",
+            onClick: () => {
+              setFile(null);
+              setStatus("");
+            },
+            style: {
+              border: "none",
+              background: "transparent",
+              color: "#c62828",
+              cursor: "pointer",
+              fontSize: 14,
+              padding: 0
+            },
+            children: "✕"
+          })]
+        })]
+      }), groupCard("guests", useGuests, setUseGuests, gSubject, setGSubject, gMsg, setGMsg, t.guests.length, t.guestsTotal, "#5a9e4f", "🏡 אורחים שהיו בצימר", "{שם} מוחלף בשם האורח בכל מייל"), groupCard("leads", useLeads, setUseLeads, lSubject, setLSubject, lMsg, setLMsg, t.leads.length, t.leadsTotal, "#1565c0", "📋 מתעניינים", "ברשימת המתעניינים אין שמות, ולכן {שם} יוסר מהטקסט (חוץ ממי שהוא גם אורח)"), useGuests && useLeads && t.overlap > 0 && /*#__PURE__*/_jsxs("div", {
+        id: "ubOverlap",
+        style: {
+          background: "#fdf6e8",
+          border: "1px solid #f0e2c4",
+          borderRadius: 10,
+          padding: "9px 12px",
+          marginBottom: 12,
+          fontSize: 13,
+          color: "#7a6a58",
+          fontFamily: font,
+          lineHeight: 1.7
+        },
+        children: [t.overlap + " כתובות מופיעות בשתי הרשימות ויקבלו מייל אחד בלבד, עם נוסח:", /*#__PURE__*/_jsxs("div", {
+          style: {
+            display: "flex",
+            gap: 14,
+            marginTop: 4
+          },
+          children: [["guests", "האורחים"], ["leads", "המתעניינים"]].map(([v, txt]) => /*#__PURE__*/_jsxs("label", {
+            style: {
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 5,
+              cursor: "pointer"
+            },
+            children: [/*#__PURE__*/_jsx("input", {
+              type: "radio",
+              name: "ubOverlapTo",
+              checked: overlapTo === v,
+              disabled: busy,
+              onChange: () => setOverlapTo(v)
+            }), txt]
+          }, v))
+        })]
+      }), t.optedOut > 0 && /*#__PURE__*/_jsx("p", {
+        style: {
+          margin: "0 0 10px",
+          fontSize: 12,
+          color: "#8a7e6e",
+          fontFamily: font
+        },
+        children: "🚫 " + t.optedOut + " מסומנים 'ללא דיוור' ולא יקבלו"
+      }), status && /*#__PURE__*/_jsx("p", {
+        id: "ubStatus",
+        style: {
+          margin: "0 0 10px",
+          fontSize: 13,
+          fontWeight: 700,
+          lineHeight: 1.6,
+          whiteSpace: "pre-line",
+          color: status.startsWith("✅") ? "#2e7d32" : status.startsWith("⚠️") ? "#c62828" : "#8b6000",
+          fontFamily: font
+        },
+        children: status
+      }), file && /*#__PURE__*/_jsx("button", {
+        type: "button",
+        id: "ubSend",
+        disabled: busy || !totalCount,
+        onClick: sendAll,
+        style: {
+          ...bS("#1a1a2e", "#fff"),
+          fontSize: 14,
+          width: "100%",
+          padding: "12px 14px",
+          opacity: busy || !totalCount ? 0.6 : 1
+        },
+        children: busy ? "⏳ שולח…" : "📧 שלח עם הקובץ (" + mailsCount(totalCount) + ")"
+      }), /*#__PURE__*/_jsx("button", {
+        type: "button",
+        className: "bcHistoryBtn",
+        onClick: onHistory,
+        style: {
+          ...bS("#fff", "#5a4e40"),
+          border: "1.5px solid #e0d8cc",
+          fontSize: 12,
+          width: "100%",
+          marginTop: 10
+        },
+        children: "📜 היסטוריית שליחות"
+      })]
+    })
+  });
+}
 function App() {
   const [auth, setAuth] = useState(true);
   const [bookings, setBookings] = useState([]);
@@ -2937,6 +3507,14 @@ function App() {
     notes: ""
   });
   const [broadcastOpen, setBroadcastOpen] = useState(false);
+  // מסך שידור משותף לאורחים ולמתעניינים (21.12.2026)
+  const [ubOpen, setUbOpen] = useState(false);
+  const ubBusyRef = React.useRef(false);
+  const openUnified = () => {
+    setBroadcastOpen(false);
+    setShowLeads(false);
+    setUbOpen(true);
+  };
   const [broadcastMsg, setBroadcastMsg] = useState(() => draftGet("gc_msg", ""));
   React.useEffect(() => draftSet("gc_msg", broadcastMsg), [broadcastMsg]);
   // שידור לאורחים עם קובץ מצורף (12.9.2026) — אותו מנגנון כמו במתעניינים
@@ -3801,7 +4379,8 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
     showForm,
     showBlockedManager,
     delC,
-    showQuickReview
+    showQuickReview,
+    ubOpen
   };
   const viewStackRef = React.useRef([]);
   const prevViewRef = React.useRef("list");
@@ -3826,7 +4405,9 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
     } catch (e) {}
     const onPop = () => {
       const n = navRef.current;
-      if (!n.showForm && window.__voucherBack && window.__voucherBack()) {} else if (n.showQuickReview) setShowQuickReview(false);else if (n.delC) setDelC(null);else if (n.showBlockedManager) setShowBlockedManager(false);else if (n.showForm) {
+      if (n.ubOpen) {
+        if (!ubBusyRef.current) setUbOpen(false);
+      } else if (!n.showForm && window.__voucherBack && window.__voucherBack()) {} else if (n.showQuickReview) setShowQuickReview(false);else if (n.delC) setDelC(null);else if (n.showBlockedManager) setShowBlockedManager(false);else if (n.showForm) {
         setShowForm(false);
         setEditB(null);
       } else if (n.view !== "list" || viewStackRef.current.length) {
@@ -5774,6 +6355,15 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
                   padding: "8px 14px"
                 },
                 children: "📢 שידור"
+              }), /*#__PURE__*/_jsx("button", {
+                id: "ubOpenGuests",
+                onClick: openUnified,
+                style: {
+                  ...bS("#1565c0", "#fff"),
+                  fontSize: 13,
+                  padding: "8px 14px"
+                },
+                children: "📧 מייל לאורחים ולמתעניינים"
               }), /*#__PURE__*/_jsx("button", {
                 onClick: () => {
                   const q = v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
@@ -8094,6 +8684,19 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
           }, i);
         })]
       })
+    }), ubOpen && /*#__PURE__*/_jsx(UnifiedBroadcast, {
+      guests: bookings.filter(b => b.status !== "cancelled").map(b => ({
+        name: b.name,
+        email: b.email
+      })).concat(manualGuests.map(mg => ({
+        name: mg.name,
+        email: mg.email
+      }))),
+      leads: inquiryLeads,
+      isOptedOut: isOptedOut,
+      onClose: () => setUbOpen(false),
+      onHistory: openBcHistory,
+      busyRef: ubBusyRef
     }), broadcastOpen && (() => {
       const guestMap = {};
       bookings.filter(b => b.status !== "cancelled").forEach(b => {
@@ -8168,6 +8771,19 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
                 marginBottom: 14
               },
               children: [withPhone.length, " אורחים עם טלפון · ", withEmail.length, " אורחים עם מייל", optedOutCount ? " · " + optedOutCount + " מסומנים ללא דיוור" : ""]
+            }), /*#__PURE__*/_jsx("button", {
+              type: "button",
+              className: "ubOpenBanner",
+              id: "ubOpenFromGuests",
+              onClick: openUnified,
+              style: {
+                ...bS("#e8f0fb", "#1565c0"),
+                border: "1.5px solid #b9cff0",
+                fontSize: 13,
+                width: "100%",
+                marginBottom: 14
+              },
+              children: "📧 מייל לאורחים ולמתעניינים ממסך אחד — נוסח לכל קבוצה ←"
             }), /*#__PURE__*/_jsx("label", {
               style: {
                 display: "block",
@@ -10700,6 +11316,19 @@ https://metzad.net/?review=recu7R502ndpO8cas
                 fontFamily: "'Heebo',sans-serif"
               },
               children: "📢 שלח הודעה לכל המתעניינים"
+            }), /*#__PURE__*/_jsx("button", {
+              type: "button",
+              className: "ubOpenBanner",
+              id: "ubOpenFromLeads",
+              onClick: openUnified,
+              style: {
+                ...bS("#e8f0fb", "#1565c0"),
+                border: "1.5px solid #b9cff0",
+                fontSize: 13,
+                width: "100%",
+                marginBottom: 8
+              },
+              children: "📧 מייל לאורחים ולמתעניינים ממסך אחד — נוסח לכל קבוצה ←"
             }), /*#__PURE__*/_jsx("button", {
               type: "button",
               className: "bcHistoryBtn",
