@@ -727,6 +727,61 @@ try {
 } catch {}
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycby9elcqlGzqijWnXWUYFo3QeW-wWwIt9pj4XmQSsN8RkgkRCwI7eRlRv9AvMLxVC1rTZg/exec";
 window.SCRIPT_URL = SCRIPT_URL; // נגיש גם ל-sendConfirmationEmail שבסקריפט הנפרד בראש הקובץ
+// ⭐ קישור הסרה אוטומטי (21.12.2026) — טלפון בצורה אחידה (כמו normPhone ב-Code.gs), כדי ש"ללא דיוור"
+//    יתפוס גם מי שהסיר את עצמו מהודעת WhatsApp (לפי טלפון) ולא רק לפי מייל.
+function normPhoneOpt(v) {
+  let d = String(v === null || v === undefined ? "" : v).replace(/\D/g, "");
+  if (/^972/.test(d)) d = "0" + d.slice(3);
+  if (d.length === 9 && d.charAt(0) !== "0") d = "0" + d;
+  return d.length >= 9 && d.length <= 11 ? d : "";
+}
+// קישורי הסרה אישיים להודעות WhatsApp. החתימה נוצרת רק בשרת (הסוד לא בדפדפן), ולכן מבקשים
+// אותם במנות ושומרים בזיכרון הדף. נטען מראש כשמתחילים לכתוב את ההודעה, כדי שהלחיצה על
+// WhatsApp תפתח את החלונות מיד.
+const UNSUB_LINE = "להסרה מרשימת התפוצה: ";
+const _unsubCache = {};
+const unsubCacheKey = (email, phone) => String(email || "").trim().toLowerCase() + "|" + normPhoneOpt(phone);
+async function getUnsubLinks(people) {
+  const need = [];
+  const seen = {};
+  people.forEach(x => {
+    const k = unsubCacheKey(x.email, x.phone);
+    if (_unsubCache[k] === undefined && !seen[k]) { seen[k] = true; need.push({ k, e: String(x.email || "").trim(), p: String(x.phone || "") }); }
+  });
+  for (let i = 0; i < need.length; i += 40) {
+    const chunk = need.slice(i, i + 40);
+    const r = await jsonp(SCRIPT_URL + "?action=unsubLinks&list=" + encodeURIComponent(JSON.stringify(chunk.map(x => ({ e: x.e, p: x.p })))));
+    if (!r || !Array.isArray(r.links)) throw new Error((r && r.error) || "unsubLinks");
+    chunk.forEach((x, j) => { _unsubCache[x.k] = r.links[j] || ""; });
+  }
+  return people.map(x => _unsubCache[unsubCacheKey(x.email, x.phone)] || "");
+}
+function withUnsubLine(msg, link) {
+  return link ? String(msg).replace(/\s+$/, "") + "\n\n" + UNSUB_LINE + link : msg;
+}
+// תיבת הסימון "לצרף קישור הסרה" — משותפת לשני מסכי ה-WhatsApp, ברירת מחדל: מסומן
+const waUnsubOn = () => { try { return localStorage.getItem("shirat_wa_unsub") !== "0"; } catch (e) { return true; } };
+const waUnsubSet = v => { try { localStorage.setItem("shirat_wa_unsub", v ? "1" : "0"); } catch (e) {} };
+// שולח הודעות WhatsApp אחת אחרי השנייה. מדלג על "ללא דיוור" (מייל או טלפון) ומוסיף קישור הסרה.
+async function sendWhatsAppBatch(targets, buildMsg, isOptedOut, gapMs) {
+  const list = targets.filter(t => !isOptedOut(t.email, t.phone));
+  const skipped = targets.length - list.length;
+  if (list.length === 0) { alert("כל הנמענים מסומנים 'ללא דיוור' — לא נשלח כלום"); return; }
+  let links = list.map(() => "");
+  if (waUnsubOn()) {
+    try {
+      links = await getUnsubLinks(list);
+    } catch (e) {
+      if (!window.confirm("לא הצלחתי להכין קישורי הסרה (השרת לא ענה).\nלשלוח בלי קישור הסרה?")) return;
+    }
+  }
+  if (skipped > 0) alert("🚫 " + skipped + " מסומנים 'ללא דיוור' ולא יקבלו. נשלח ל-" + list.length + ".");
+  list.forEach((t, i) => {
+    setTimeout(() => {
+      window.open("https://api.whatsapp.com/send?phone=" + waPhone(t.phone) + "&text=" + encodeURIComponent(withUnsubLine(buildMsg(t), links[i])), "_blank");
+    }, i * gapMs);
+  });
+}
 function jsonp(url) {
   return new Promise((resolve, reject) => {
     const cb = "cb_" + Math.random().toString(36).slice(2);
@@ -3800,8 +3855,14 @@ function App() {
       return [];
     }
   });
-  const optOutSet = React.useMemo(() => new Set(optOuts.map(o => String(o.email || "").trim().toLowerCase())), [optOuts]);
-  const isOptedOut = email => optOutSet.has(String(email || "").trim().toLowerCase());
+  const optOutSet = React.useMemo(() => new Set(optOuts.map(o => String(o.email || "").trim().toLowerCase()).filter(Boolean)), [optOuts]);
+  const optOutPhones = React.useMemo(() => new Set(optOuts.map(o => normPhoneOpt(o.phone)).filter(Boolean)), [optOuts]);
+  // לפי מייל או לפי טלפון (21.12.2026) — מי שהסיר את עצמו מהודעת WhatsApp רשום לפי טלפון
+  const isOptedOut = (email, phone) => {
+    const em = String(email || "").trim().toLowerCase();
+    const ph = normPhoneOpt(phone);
+    return !!(em && optOutSet.has(em)) || !!(ph && optOutPhones.has(ph));
+  };
   React.useEffect(() => {
     jsonp(SCRIPT_URL + "?action=getOptOuts").then(r => {
       if (!Array.isArray(r)) return;
@@ -3811,24 +3872,33 @@ function App() {
       } catch (e) {}
     }).catch(() => {});
   }, []);
-  const toggleOptOut = async (email, name) => {
+  // ⭐ 21.12.2026: שינוי של רשומה אחת בשרת (setOptOut) ולא שמירת כל הרשימה מהדפדפן —
+  //    רשימה ישנה במסך הייתה דורסת את מי שהסיר את עצמו בקישור ההסרה מאז שהמסך נטען.
+  const toggleOptOut = async (email, name, phone) => {
     const em = String(email || "").trim().toLowerCase();
-    if (!em) return;
-    const on = isOptedOut(em);
-    if (!on && !window.confirm((name ? name + " (" + em + ")" : em) + "\nלא יקבל יותר מיילים קבוצתיים. להמשיך?")) return;
-    const updated = on ? optOuts.filter(o => String(o.email || "").trim().toLowerCase() !== em) : [...optOuts, {
+    const ph = normPhoneOpt(phone);
+    if (!em && !ph) return;
+    const on = isOptedOut(em, ph);
+    const label = name ? name + " (" + (em || ph) + ")" : em || ph;
+    if (!on && !window.confirm(label + "\nלא יקבל יותר מיילים והודעות קבוצתיים. להמשיך?")) return;
+    const match = o => (em && String(o.email || "").trim().toLowerCase() === em) || (ph && normPhoneOpt(o.phone) === ph);
+    const optimistic = on ? optOuts.filter(o => !match(o)) : [...optOuts, {
       email: em,
+      phone: ph,
       date: new Date().toLocaleDateString("he-IL"),
       note: name || ""
     }];
-    setOptOuts(updated);
+    setOptOuts(optimistic);
     try {
-      localStorage.setItem("shirat_optouts", JSON.stringify(updated));
-    } catch (e) {}
-    try {
-      await jsonp(SCRIPT_URL + "?action=saveOptOuts&optouts=" + encodeURIComponent(JSON.stringify(updated)));
+      const r = await jsonp(SCRIPT_URL + "?action=setOptOut&email=" + encodeURIComponent(em) + "&phone=" + encodeURIComponent(ph) + "&on=" + (on ? "0" : "1") + "&note=" + encodeURIComponent(name || ""));
+      if (!Array.isArray(r)) throw new Error((r && r.error) || "setOptOut");
+      setOptOuts(r);
+      try {
+        localStorage.setItem("shirat_optouts", JSON.stringify(r));
+      } catch (e) {}
     } catch (e) {
-      alert("השינוי נשמר במכשיר אבל לא בשרת — נסו שוב מאוחר יותר");
+      setOptOuts(optOuts);
+      alert("השינוי לא נשמר בשרת — נסו שוב בעוד רגע");
     }
   };
   // היסטוריית שליחות (12.9.2026) — נטענת מהגיליון, לא נשמרת מקומית
@@ -6452,7 +6522,7 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
                         fontWeight: 700
                       },
                       children: "ידני"
-                    }), isOptedOut(g.email) && /*#__PURE__*/_jsx("span", {
+                    }), isOptedOut(g.email, g.phone) && /*#__PURE__*/_jsx("span", {
                       style: {
                         background: "#fce4ec",
                         color: "#c62828",
@@ -6526,16 +6596,16 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
                       padding: "5px 12px"
                     },
                     children: "✏️ עריכה"
-                  }), g.email && /*#__PURE__*/_jsx("button", {
+                  }), (g.email || g.phone) && /*#__PURE__*/_jsx("button", {
                     className: "optOutBtn",
-                    onClick: () => toggleOptOut(g.email, g.name),
-                    title: isOptedOut(g.email) ? "החזרה לרשימת הדיוור" : "לא לשלוח לאורח זה מיילים קבוצתיים",
+                    onClick: () => toggleOptOut(g.email, g.name, g.phone),
+                    title: isOptedOut(g.email, g.phone) ? "החזרה לרשימת הדיוור" : "לא לשלוח לאורח זה מיילים והודעות קבוצתיים",
                     style: {
-                      ...(isOptedOut(g.email) ? bS("#e8f5e9", "#2e7d32") : bS("#f0eee8", "#7a6a58")),
+                      ...(isOptedOut(g.email, g.phone) ? bS("#e8f5e9", "#2e7d32") : bS("#f0eee8", "#7a6a58")),
                       fontSize: 12,
                       padding: "5px 12px"
                     },
-                    children: isOptedOut(g.email) ? "✉️ החזר לדיוור" : "🚫 ללא דיוור"
+                    children: isOptedOut(g.email, g.phone) ? "✉️ החזר לדיוור" : "🚫 ללא דיוור"
                   }), g._manual && /*#__PURE__*/_jsx("button", {
                     onClick: () => {
                       if (!window.confirm(`למחוק את ${g.name}?`)) return;
@@ -8784,6 +8854,9 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
             }), /*#__PURE__*/_jsx("textarea", {
               value: broadcastMsg,
               onChange: e => setBroadcastMsg(e.target.value),
+              onFocus: () => {
+                if (waUnsubOn()) getUnsubLinks(withPhone.filter(g => !isOptedOut(g.email, g.phone))).catch(() => {});
+              },
               placeholder: "לדוגמה: שלום! יש לנו מבצע מיוחד לחודש יוני...",
               style: {
                 width: "100%",
@@ -8799,6 +8872,23 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
                 outline: "none",
                 marginBottom: 14
               }
+            }), /*#__PURE__*/_jsxs("label", {
+              className: "waUnsubOpt",
+              style: {
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                fontSize: 12,
+                color: "#5a4e40",
+                margin: "0 0 10px",
+                fontFamily: "'Heebo',sans-serif",
+                cursor: "pointer"
+              },
+              children: [/*#__PURE__*/_jsx("input", {
+                type: "checkbox",
+                defaultChecked: waUnsubOn(),
+                onChange: e => waUnsubSet(e.target.checked)
+              }), "לצרף לכל הודעה קישור הסרה אישי (מי שלוחץ מסומן 'ללא דיוור' לבד)"]
             }), /*#__PURE__*/_jsxs("div", {
               style: {
                 display: "flex",
@@ -8811,13 +8901,7 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
                     alert("נא להזין תוכן הודעה");
                     return;
                   }
-                  withPhone.forEach((g, i) => {
-                    setTimeout(() => {
-                      const phone = waPhone(g.phone);
-                      const msg = encodeURIComponent(broadcastMsg.replace("{שם}", g.name));
-                      window.open(`https://api.whatsapp.com/send?phone=${phone}&text=${msg}`, "_blank");
-                    }, i * 800);
-                  });
+                  sendWhatsAppBatch(withPhone, g => broadcastMsg.replace("{שם}", g.name), isOptedOut, 800);
                 },
                 style: {
                   ...bS("#25d366", "#fff"),
@@ -11022,7 +11106,7 @@ https://metzad.net/?review=recu7R502ndpO8cas
                     color: "#555",
                     direction: "ltr"
                   },
-                  children: leadPhoneDisplay(l.phone) || "—"
+                  children: [leadPhoneDisplay(l.phone) || "—", l.phone && isOptedOut("", l.phone) ? " 🚫" : ""]
                 }), /*#__PURE__*/_jsx("td", {
                   style: {
                     padding: "8px 10px",
@@ -11077,6 +11161,9 @@ https://metzad.net/?review=recu7R502ndpO8cas
               id: "bulkFreeText",
               defaultValue: draftGet("bulk_msg", ""),
               onInput: e => draftSet("bulk_msg", e.target.value),
+              onFocus: () => {
+                if (waUnsubOn()) getUnsubLinks(inquiryLeads.filter(l => l.phone && !isOptedOut(l.email, l.phone))).catch(() => {});
+              },
               placeholder: "כתוב הודעה לשליחה ב-WhatsApp לכל המתעניינים (מייל — במסך המשותף, הכפתור הכחול למעלה)",
               style: {
                 width: "100%",
@@ -11091,6 +11178,23 @@ https://metzad.net/?review=recu7R502ndpO8cas
                 direction: "rtl",
                 marginBottom: 8
               }
+            }), /*#__PURE__*/_jsxs("label", {
+              className: "waUnsubOpt",
+              style: {
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                fontSize: 12,
+                color: "#5a4e40",
+                margin: "0 0 10px",
+                fontFamily: "'Heebo',sans-serif",
+                cursor: "pointer"
+              },
+              children: [/*#__PURE__*/_jsx("input", {
+                type: "checkbox",
+                defaultChecked: waUnsubOn(),
+                onChange: e => waUnsubSet(e.target.checked)
+              }), "לצרף לכל הודעה קישור הסרה אישי (מי שלוחץ מסומן 'ללא דיוור' לבד)"]
             }), /*#__PURE__*/_jsxs("div", {
               style: {
                 display: "flex",
@@ -11109,13 +11213,8 @@ https://metzad.net/?review=recu7R502ndpO8cas
                     alert("כתוב הודעה לשליחה");
                     return;
                   }
-                  targets.forEach((l, i) => {
-                    setTimeout(() => {
-                      // ⚠ String(): Sheets מחזיר טלפון כמספר, ו-.replace על מספר זורק TypeError
-                      const phone = "972" + String(l.phone).replace(/\D/g, "").replace(/^0/, "");
-                      window.open("https://api.whatsapp.com/send?phone=" + phone + "&text=" + encodeURIComponent(msg), "_blank");
-                    }, i * 500);
-                  });
+                  // ⚠ waPhone() בתוך sendWhatsAppBatch עושה String(): Sheets מחזיר טלפון כמספר
+                  sendWhatsAppBatch(targets, () => msg, isOptedOut, 500);
                 },
                 style: {
                   ...bS("#25d366", "#fff"),

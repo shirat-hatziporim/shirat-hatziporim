@@ -277,7 +277,9 @@ async function checkPage(g){
     chk(g, "מתעניינים — לוגיקת החיפוש (סימולציה)", ok, detail);
   }
   chk(g, "מתעניינים — WhatsApp לא נופל על טלפון שנשמר כמספר",
-      src.indexOf('"972" + String(l.phone).replace(')!==-1 && src.indexOf('"972" + l.phone.replace(')===-1,
+      // (21.12.2026) השליחה עברה ל-sendWhatsAppBatch ⇒ waPhone(), שעושה String() לפני replace
+      src.indexOf('"https://api.whatsapp.com/send?phone=" + waPhone(t.phone)')!==-1 && src.indexOf('"972" + l.phone.replace(')===-1
+      && (()=>{ const m=src.match(/function waPhone\(p\)\s*\{[\s\S]*?\n\}/); try { return !!m && new Function(m[0]+"; return waPhone;")()(521234567)==="972521234567"; } catch(e){ return false; } })(),
       "Sheets מחזיר 521234567 כמספר — .replace על מספר זורק TypeError");
   // ── שידור לאורחים עם קובץ (12.9.2026) ──
   // (21.12.2026, אישור יעקב) המייל עבר כולו למסך המשותף; במסכים הישנים נשאר WhatsApp בלבד
@@ -311,10 +313,39 @@ async function checkPage(g){
     chk(g, "אורחים — חיפוש לפי שם/מייל/טלפון/הערות (סימולציה)", ok, detail);
   }
   chk(g, "אורחים/מתעניינים — סימון 'ללא דיוור' ואי-שליחה אליו",
-      src.indexOf('className: "optOutBtn"')!==-1 && src.indexOf("action=saveOptOuts")!==-1
+      src.indexOf('className: "optOutBtn"')!==-1 && src.indexOf("action=setOptOut&email=")!==-1
       && src.indexOf("const isOut = opts && opts.isOptedOut ? opts.isOptedOut")!==-1
       && src.indexOf("isOptedOut: isOptedOut,")!==-1,
       "הסינון חל על שתי הקבוצות במסך המשותף, וגם בשרת");
+  // ── ⭐ 21.12.2026: קישור הסרה אוטומטי + 'ללא דיוור' גם ב-WhatsApp ──
+  chk(g, "ללא דיוור — המסך משנה רשומה אחת בשרת (setOptOut) ולא שומר את כל הרשימה",
+      src.indexOf("action=setOptOut&email=")!==-1 && src.indexOf("action=saveOptOuts")===-1,
+      src.indexOf("action=saveOptOuts")!==-1
+        ? "saveOptOuts מהדפדפן דורס את מי שהסיר את עצמו בקישור מאז שהמסך נטען"
+        : "הסרה עצמית מקישור לא נדרסת ע\"י מסך ישן");
+  chk(g, "ללא דיוור — לפי מייל או לפי טלפון (הסרה מהודעת WhatsApp)",
+      /const isOptedOut = \(email, phone\) =>/.test(src) && /function normPhoneOpt\(v\)/.test(src)
+      && src.indexOf("toggleOptOut(g.email, g.name, g.phone)")!==-1,
+      "אורח בלי מייל אפשר לסמן לפי טלפון");
+  chk(g, "WhatsApp — שני המסכים מדלגים על 'ללא דיוור' ומצרפים קישור הסרה אישי",
+      (src.match(/sendWhatsAppBatch\(/g) || []).length >= 3
+      && src.indexOf("const list = targets.filter(t => !isOptedOut(t.email, t.phone));")!==-1
+      && src.indexOf('const UNSUB_LINE = "להסרה מרשימת התפוצה: ";')!==-1
+      && src.indexOf("action=unsubLinks&list=")!==-1
+      && (src.match(/className: "waUnsubOpt"/g) || []).length === 2,
+      "עד 21.12.2026 הודעות WhatsApp נשלחו גם למי שמסומן 'ללא דיוור'");
+  {
+    let ok=false, detail="";
+    try {
+      const a=src.indexOf("function normPhoneOpt(v)"), b=src.indexOf("// קישורי הסרה אישיים להודעות WhatsApp");
+      const F=new Function(src.slice(a,b)+"; return normPhoneOpt;")();
+      const cases=[["0501234567","0501234567"],[501234567,"0501234567"],["+972-50-123-4567","0501234567"],["972525551234","0525551234"],["12",""],["",""]];
+      const bad=cases.filter(c=>F(c[0])!==c[1]);
+      ok = a>-1 && b>a && bad.length===0;
+      detail = ok ? "05X, בלי 0 (מהגיליון), +972, קצר מדי" : "נכשלו: " + bad.map(c=>JSON.stringify(c[0])+"→"+F(c[0])).join(", ");
+    } catch(e){ detail = "שגיאה בהרצה: " + e.message; }
+    chk(g, "ללא דיוור — נרמול טלפון זהה לשרת (סימולציה)", ok, detail);
+  }
   chk(g, "אורחים — החיפוש משתמש ב-guestMatches ולא בהשוואת שם/טלפון בלבד",
       src.indexOf("guests.filter(g => guestMatches(g, guestSearch))")!==-1
       && src.indexOf('(g.name || "").includes(guestSearch)')===-1,
@@ -450,6 +481,21 @@ async function checkSecurity(g){
     const { data } = await jsonp(SCRIPT_URL + "?action=getLeads", 20000, true);
     chk(g, "🔐 לידים חסומים לגולש אנונימי", !Array.isArray(data), Array.isArray(data) ? "דליפה!" : "unauthorized ✓");
   } catch(e){ row(g, "warn", "🔐 חסימת getLeads אנונימי", e.message); }
+  // ── ⭐ 21.12.2026: קישור ההסרה — ציבורי, אבל רק עם חתימה תקפה ──
+  try {
+    const { data } = await jsonp(SCRIPT_URL + "?action=unsubscribe&u=dmljdGltQGV4YW1wbGUuY29tfA&t=AAAAAAAAAAAAAAAAAAAAAA", 20000, true);
+    chk(g, "🔐 קישור הסרה — חתימה מזויפת נדחית (אי אפשר להסיר כתובת של מישהו אחר)",
+        !!(data && data.error === "invalid"),
+        data && data.error === "unauthorized" ? "השרת לא מכיר את unsubscribe — Code.gs החדש לא נפרס" : JSON.stringify(data));
+  } catch(e){ row(g, "warn", "🔐 קישור הסרה — חתימה מזויפת", e.message); }
+  try {
+    const { data } = await jsonp(SCRIPT_URL + "?action=unsubLinks&list=%5B%5D", 20000, true);
+    chk(g, "🔐 יצירת קישורי הסרה חסומה לגולש אנונימי", !!(data && data.error === "unauthorized"), JSON.stringify(data));
+  } catch(e){ row(g, "warn", "🔐 unsubLinks אנונימי", e.message); }
+  try {
+    const { data } = await jsonp(SCRIPT_URL + "?action=setOptOut&email=x%40example.com&on=1", 20000, true);
+    chk(g, "🔐 שינוי 'ללא דיוור' חסום לגולש אנונימי", !!(data && data.error === "unauthorized"), JSON.stringify(data));
+  } catch(e){ row(g, "warn", "🔐 setOptOut אנונימי", e.message); }
   try {
     const { data } = await jsonp(SCRIPT_URL + "?action=getAvailability", 20000, true);
     const ok = data && Array.isArray(data.booked) && Array.isArray(data.blocked);
@@ -589,8 +635,13 @@ async function checkBackend(g){
       chk(g, "מייל עם קובץ — טקסט ההודעה מוגן מ-HTML",
           html.indexOf("&lt;b&gt;")!==-1 && html.indexOf("<b>לא מודגשת</b>")===-1,
           "תו < בהודעה לא ישבור את המייל");
-      chk(g, "מייל עם קובץ — כפתור הזמנה ושורת הסרה מהרשימה",
-          html.indexOf("booking.html")!==-1 && html.indexOf("השיבו למייל זה")!==-1);
+      chk(g, "מייל עם קובץ — כפתור הזמנה וקישור הסרה אוטומטי (21.12.2026)",
+          html.indexOf("booking.html")!==-1
+          && /href='https:\/\/shirat-hatziporim\.github\.io\/shirat-hatziporim\/unsubscribe\.html\?u=[A-Za-z0-9_-]+&amp;t=[A-Za-z0-9_-]{22}'/.test(html)
+          && html.indexOf("להסרה מרשימת התפוצה לחצו כאן")!==-1 && html.indexOf("השיבו למייל זה")===-1,
+          html.indexOf("השיבו למייל זה")!==-1
+            ? "המייל עדיין אומר 'השיבו למייל' — Code.gs החדש לא נפרס"
+            : "קישור אישי חתום, על מילים");
       chk(g, "מייל עם קובץ — שורת ההסרה קטנה (11px, גוברת על ה-media query במובייל)",
           /class='optout'[^>]*font-size:11px!important/.test(html),
           /class='optout'[^>]*font-size:11px!important/.test(html)
@@ -1092,6 +1143,42 @@ async function checkAssets(g, src){
         && rc.text.indexOf("if (optedOut[to]) { res.skipped.push(to); res.optedOut.push(to); continue; }")!==-1
         && /function saveOptOuts/.test(rc.text),
         "גם אם המסך ישן או נתון לא נטען — מי שביקש לא יקבל");
+    // ── ⭐ 21.12.2026: קישור הסרה אוטומטי ──
+    chk(g, "Code.gs — קישור הסרה: חתימת HMAC, סוד ב-Script Properties (לא בקוד)",
+        /function unsubSig\(id\)/.test(rc.text) && rc.text.indexOf("computeHmacSha256Signature")!==-1
+        && rc.text.indexOf('getProperty("UNSUB_SECRET")')!==-1 && /function sameText\(a, b\)/.test(rc.text)
+        && !/UNSUB_SECRET"\s*,\s*"[A-Za-z0-9]{16,}"/.test(rc.text),
+        "בלי חתימה כל אחד היה יכול להסיר כתובת של מישהו אחר");
+    chk(g, "Code.gs — unsubscribe/resubscribe ציבוריים, unsubLinks/setOptOut למנהל בלבד",
+        /PUBLIC_ACTIONS = \{[^}]*unsubscribe: 1, resubscribe: 1[^}]*\}/.test(rc.text)
+        && !/PUBLIC_ACTIONS = \{[^}]*(unsubLinks|setOptOut)[^}]*\}/.test(rc.text),
+        "קישורים נוצרים רק בשרת עם מפתח ניהול");
+    chk(g, "Code.gs — כל מייל שידור עם קישור הסרה אישי (גם בגרסת הטקסט)",
+        rc.text.indexOf('const unsub = unsubLink(to, "");')!==-1
+        && rc.text.indexOf("buildBroadcastHtml(msg, st.mimeType, st.name, imgUrl, unsub)")!==-1
+        && rc.text.indexOf('"\\n\\nלהסרה מרשימת התפוצה: " + unsub')!==-1,
+        "הקישור מחושב לכל נמען בנפרד");
+    chk(g, "Code.gs — 'ללא דיוור' נשמר רשומה-רשומה תחת נעילה, וטלפון כטקסט",
+        /function setOptOut\(email, phone, on, note\)/.test(rc.text)
+        && rc.text.indexOf('setNumberFormat("@")')!==-1
+        && rc.text.indexOf('["מייל", "תאריך", "הערה", "טלפון"]')!==-1,
+        "בלי נעילה שתי הסרות בו-זמנית היו מוחקות זו את זו; בלי טקסט Sheets מוחק את ה-0");
+    chk(g, "Code.gs — 'הוסרתי בטעות' מחזיר רק מי שהסיר את עצמו (לא סימון ידני)",
+        rc.text.indexOf("o.note === UNSUB_NOTE")!==-1 && /const UNSUB_NOTE = "הסרה עצמית מקישור"/.test(rc.text),
+        "קישור ישן לא מבטל סימון שעשית במערכת");
+    {
+      let ok=false, detail="";
+      try {
+        const a=rc.text.indexOf("function normPhone(v)"), b=rc.text.indexOf("function unsubSecret()");
+        const F=new Function(rc.text.slice(a,b)+"; return normPhone;")();
+        const cl=new Function(src.slice(src.indexOf("function normPhoneOpt(v)"), src.indexOf("// קישורי הסרה אישיים להודעות WhatsApp"))+"; return normPhoneOpt;")();
+        const cases=["0501234567",501234567,"+972-50-123-4567","972525551234","12","","054 111 2222"];
+        const bad=cases.filter(c=>F(c)!==cl(c));
+        ok = a>-1 && b>a && bad.length===0;
+        detail = ok ? "השרת והמסך מזהים טלפון באותה צורה" : "שונה: " + bad.map(c=>JSON.stringify(c)+" שרת "+F(c)+" מסך "+cl(c)).join(", ");
+      } catch(e){ detail = "שגיאה בהרצה: " + e.message; }
+      chk(g, "Code.gs ↔ ניהול — נרמול טלפון זהה (ללא דריפט)", ok, detail);
+    }
     chk(g, "Code.gs — היסטוריית שידורים: שורה אחת לשידור (upsert), בלי מיילי בדיקה",
         /function broadcastHistoryUpsert/.test(rc.text) && /function getBroadcastHistory/.test(rc.text)
         && rc.text.indexOf("if (!isTest && (res.sent.length")!==-1,
@@ -1107,6 +1194,37 @@ async function checkAssets(g, src){
           ? "MailApp דורש הרשאת script.send_mail — ה-web app ייפול עד אישור ידני בעורך"
           : "רק GmailApp — הרשאה קיימת");
   } catch(e){ chk(g, "Code.gs (עותק מראה) נטען", false, e.message); }
+
+  // ── ⭐ 21.12.2026: דף ההסרה מרשימת התפוצה ──
+  try {
+    const r = await req("unsubscribe.html");
+    const t = r.text;
+    chk(g, "דף ההסרה (unsubscribe.html) נטען", r.code===200, "HTTP "+r.code);
+    chk(g, "דף ההסרה — fetch בלי עוגיות (לא JSONP)",
+        t.indexOf('credentials: "omit"')!==-1 && t.indexOf('createElement("script")')===-1,
+        "נמען עם כמה חשבונות גוגל היה נופל על הפניית /u/1/");
+    chk(g, "דף ההסרה — ההסרה רק בלחיצה, לא בטעינת הדף",
+        /unsubBtn\.addEventListener\("click"/.test(t) && (t.match(/call\("unsubscribe"\)/g)||[]).length===1
+        && t.indexOf('call("unsubscribe")') > t.indexOf('unsubBtn.addEventListener("click"'),
+        "סורקי קישורים במייל פותחים קישורים אוטומטית");
+    chk(g, "דף ההסרה — לא נאסף לגוגל ולא מעביר referrer",
+        t.indexOf('name="robots" content="noindex, nofollow"')!==-1 && t.indexOf('name="referrer" content="no-referrer"')!==-1);
+    chk(g, "דף ההסרה — אותה כתובת שרת כמו הניהול",
+        !!src && (()=>{ const m=src.match(/const SCRIPT_URL = "([^"]+)"/); return !!m && t.indexOf('const SCRIPT_URL = "'+m[1]+'"')!==-1; })(),
+        "SCRIPT_URL מופיע עכשיו ב-4 קבצי HTML");
+    {
+      let ok=false, detail="";
+      try {
+        const a=t.indexOf("function decodeWho(u)"), b=t.indexOf("function show(id)");
+        const F=new Function("atob","TextDecoder",t.slice(a,b)+"; return decodeWho;")(window.atob.bind(window), window.TextDecoder);
+        const enc=x=>btoa(x).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+        const r1=F(enc("dana@gmail.com|")), r2=F(enc("|0541112222")), r3=F("!!"), r4=F(enc("a|b|c"));
+        ok = r1 && r1.email==="dana@gmail.com" && r2 && r2.phone==="0541112222" && r3===null && r4===null;
+        detail = ok ? "מייל, טלפון, קישור שבור" : JSON.stringify([r1,r2,r3,r4]);
+      } catch(e){ detail = "שגיאה בהרצה: " + e.message; }
+      chk(g, "דף ההסרה — פענוח הקישור (סימולציה)", ok, detail);
+    }
+  } catch(e){ chk(g, "unsubscribe.html נטען", false, e.message); }
 
   const lg = await loadImg("logo.jpeg", 10000);
   chk(g, "הלוגו (logo.jpeg) נטען", lg.ok, lg.ok ? lg.ms+"ms" : (lg.why||""));

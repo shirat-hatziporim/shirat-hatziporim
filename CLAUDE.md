@@ -26,7 +26,8 @@
 - `booking.html` קורא **רק** `getAvailability` — לעולם לא `action=get`.
 - מפתח הניהול נשמר רק ב-localStorage של הדפדפן (`shirat_admin_key`). לא בקוד.
 - `sendConfirmationEmail` חייב `window.SCRIPT_URL` (script נפרד).
-- `SCRIPT_URL` מופיע ב-3 קבצי HTML + ב-workflow של הבקאנד — שינוי בכולם.
+- `SCRIPT_URL` מופיע ב-4 קבצי HTML (כולל `unsubscribe.html`) + ב-workflow של הבקאנד — שינוי בכולם.
+- "ללא דיוור" משתנה רק דרך `setOptOut` (רשומה אחת בשרת), לא `saveOptOuts` מהדפדפן — אחרת נדרסות הסרות עצמיות מקישור.
 - `summerRange`/`summerMult` מוגדרים פעמיים (ניהול + booking) — חייבים להישאר זהים.
 - "יתרה לגביה" = `totalDue` עם `Math.max(0, …)` לכל הזמנה, **לא** `totalRev - totalPaid`.
 - קיבולת 4 נופשים (2 + עד 2 תוספת) — אחיד בכל המקומות.

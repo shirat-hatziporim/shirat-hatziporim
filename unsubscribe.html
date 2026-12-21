@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>הסרה מרשימת התפוצה — שירת הציפורים</title>
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+:root{--dark:#1a1a2e;--gold:#c8a97e;--cream:#f7f3ed;--border:#e0d8cc;--muted:#6f6455;--green:#2d5a27;}
+body{font-family:'Heebo',Arial,sans-serif;background:var(--cream);color:var(--dark);min-height:100vh;}
+header{background:var(--dark);padding:1rem 1.5rem;display:flex;align-items:center;justify-content:center;gap:14px;}
+.logo{width:48px;height:48px;border-radius:50%;object-fit:cover;border:2px solid var(--gold);}
+.site-name{font-size:20px;color:#fff;font-weight:700;}
+.site-sub{font-size:12px;color:rgba(255,255,255,0.65);}
+main{max-width:480px;margin:32px auto;padding:0 16px;}
+.card{background:#fff;border:1px solid var(--border);border-radius:16px;padding:28px 24px;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.05);}
+h1{font-size:21px;font-weight:800;margin-bottom:12px;}
+p{font-size:15px;line-height:1.7;color:#3d3d3d;margin-bottom:12px;}
+.who{display:inline-block;direction:ltr;background:var(--cream);border:1px solid var(--border);border-radius:8px;padding:4px 12px;font-weight:600;margin:4px 0 16px;word-break:break-all;}
+.small{font-size:13px;color:var(--muted);}
+button{font-family:inherit;font-size:16px;font-weight:700;border:0;border-radius:10px;padding:13px 26px;cursor:pointer;}
+.main-btn{background:var(--green);color:#fff;width:100%;max-width:320px;}
+.main-btn:disabled{opacity:.6;cursor:wait;}
+.link-btn{background:none;color:var(--muted);text-decoration:underline;font-size:14px;font-weight:600;padding:8px;margin-top:6px;}
+button:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px;}
+.ok-icon{font-size:40px;margin-bottom:8px;}
+a{color:var(--green);font-weight:600;}
+.hidden{display:none;}
+</style>
+</head>
+<body>
+<header>
+  <img class="logo" src="logo.jpeg" alt="">
+  <div><div class="site-name">שירת הציפורים</div><div class="site-sub">צימר בישוב מיצד</div></div>
+</header>
+<main>
+  <div class="card" id="card" aria-live="polite">
+
+    <!-- שלב 1: אישור. ⚠ ההסרה רק בלחיצה ולא בטעינת הדף — סורקי קישורים במיילים פותחים את
+         הקישור אוטומטית, ובלי לחיצה הם היו מסירים נמענים שלא ביקשו. -->
+    <section id="ask" class="hidden">
+      <h1>הסרה מרשימת התפוצה</h1>
+      <p>לחצו על הכפתור ולא נשלח יותר עדכונים ומבצעים אל:</p>
+      <div class="who" id="who"></div><br>
+      <button class="main-btn" id="unsubBtn" type="button">הסירו אותי מהרשימה</button>
+      <p class="small" id="askErr" role="alert" style="margin-top:14px;"></p>
+    </section>
+
+    <section id="done" class="hidden">
+      <div class="ok-icon" aria-hidden="true">✓</div>
+      <h1>הוסרתם מהרשימה</h1>
+      <p>לא נשלח אליכם יותר עדכונים ומבצעים מצימר שירת הציפורים.</p>
+      <p class="small">אם תזמינו אצלנו בעתיד, הודעות על ההזמנה עצמה (אישור ותזכורת) ימשיכו להגיע.</p>
+      <button class="link-btn" id="resubBtn" type="button">הוסרתי בטעות, החזירו אותי לרשימה</button>
+      <p class="small" id="doneErr" role="alert"></p>
+    </section>
+
+    <section id="back" class="hidden">
+      <div class="ok-icon" aria-hidden="true">🐦</div>
+      <h1>חזרתם לרשימה</h1>
+      <p>שמחים שנשארתם איתנו. נמשיך לעדכן אתכם על מבצעים ותאריכים פנויים.</p>
+    </section>
+
+    <section id="bad" class="hidden">
+      <h1>הקישור לא תקין</h1>
+      <p>ייתכן שהקישור נקטע בהעתקה. אפשר לפתוח אותו שוב מתוך ההודעה, או לכתוב לנו ונסיר אתכם.</p>
+    </section>
+
+    <p class="small" style="margin-top:18px;">צימר שירת הציפורים · <a href="tel:0504103353">050-4103353</a></p>
+  </div>
+</main>
+<script>
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycby9elcqlGzqijWnXWUYFo3QeW-wWwIt9pj4XmQSsN8RkgkRCwI7eRlRv9AvMLxVC1rTZg/exec";
+const params = new URLSearchParams(location.search);
+const U = params.get("u") || "", T = params.get("t") || "";
+
+// u = base64url של "מייל|טלפון". מפוענח כאן רק כדי להציג למי ההסרה; השרת בודק את החתימה (t).
+function decodeWho(u){
+  try {
+    if (!/^[A-Za-z0-9_-]{4,300}$/.test(u)) return null;
+    let b = u.replace(/-/g, "+").replace(/_/g, "/");
+    while (b.length % 4) b += "=";
+    const bin = atob(b);
+    const txt = new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+    const parts = txt.split("|");
+    if (parts.length !== 2 || (!parts[0] && !parts[1])) return null;
+    return { email: parts[0], phone: parts[1] };
+  } catch (e) { return null; }
+}
+
+function show(id){
+  ["ask","done","back","bad"].forEach(s => document.getElementById(s).classList.toggle("hidden", s !== id));
+}
+
+// ⭐ fetch בלי עוגיות (כמו booking.html) — JSONP ישלח עוגיות גוגל, ונמען עם כמה חשבונות
+//    יקבל הפניית /u/1/ ודף שגיאה במקום תשובה.
+async function call(action){
+  const ctrl = new AbortController();
+  const to = setTimeout(() => ctrl.abort(), 25000);
+  try {
+    const qs = "action=" + action + "&u=" + encodeURIComponent(U) + "&t=" + encodeURIComponent(T);
+    const r = await fetch(SCRIPT_URL + "?" + qs + "&ts=" + Date.now(), { credentials: "omit", signal: ctrl.signal });
+    return await r.json();
+  } finally { clearTimeout(to); }
+}
+
+const who = decodeWho(U);
+if (!who || !/^[A-Za-z0-9_-]{22}$/.test(T)) {
+  show("bad");
+} else {
+  document.getElementById("who").textContent = who.email || who.phone;
+  show("ask");
+}
+
+const unsubBtn = document.getElementById("unsubBtn");
+unsubBtn.addEventListener("click", async () => {
+  const err = document.getElementById("askErr");
+  err.textContent = "";
+  unsubBtn.disabled = true;
+  unsubBtn.textContent = "מסירים…";
+  try {
+    const r = await call("unsubscribe");
+    if (r && r.ok) { show("done"); return; }
+    if (r && r.error === "invalid") { show("bad"); return; }
+    throw new Error("server");
+  } catch (e) {
+    err.textContent = "לא הצלחנו להסיר כרגע. נסו שוב בעוד רגע, או התקשרו ונסיר אתכם.";
+  }
+  unsubBtn.disabled = false;
+  unsubBtn.textContent = "הסירו אותי מהרשימה";
+});
+
+const resubBtn = document.getElementById("resubBtn");
+resubBtn.addEventListener("click", async () => {
+  const err = document.getElementById("doneErr");
+  err.textContent = "";
+  resubBtn.disabled = true;
+  try {
+    const r = await call("resubscribe");
+    if (r && r.ok && r.removed > 0) { show("back"); return; }
+    err.textContent = r && r.ok
+      ? "לא הצלחנו להחזיר אתכם אוטומטית. התקשרו אלינו ונחזיר אתכם."
+      : "משהו השתבש. נסו שוב בעוד רגע.";
+  } catch (e) {
+    err.textContent = "משהו השתבש. נסו שוב בעוד רגע.";
+  }
+  resubBtn.disabled = false;
+});
+</script>
+</body>
+</html>

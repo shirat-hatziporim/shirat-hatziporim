@@ -37,7 +37,9 @@ function safeDecode(v) {
 const PUBLIC_ACTIONS = {
   getAvailability: 1, addBooking: 1, notifyOwner: 1, getTemplates: 1,
   previewInquiry: 1, previewConfirm: 1, previewReview: 1, previewBroadcast: 1,
-  checkVoucher: 1   // מחזיר פרטי שובר בלי שום פרט אישי; מוגבל בקצב
+  checkVoucher: 1,  // מחזיר פרטי שובר בלי שום פרט אישי; מוגבל בקצב
+  // קישור הסרה מרשימת התפוצה (21.12.2026) — דורש חתימה תקפה לכתובת/טלפון; לא מחזיר שום מידע אחר
+  unsubscribe: 1, resubscribe: 1
 };
 // שם callback של JSONP — מזהה JS בלבד. אחרת callback=alert(1)// מזריק קוד לתשובה.
 const CALLBACK_RE = /^[A-Za-z_$][\w$.]{0,63}$/;
@@ -279,13 +281,29 @@ function doGet(e) {
     } else if (action === "saveOptOuts") {
       saveOptOuts(JSON.parse(safeDecode(e.parameter.optouts)));
       result = "ok";
+    } else if (action === "setOptOut") {
+      // שינוי של רשומה אחת בשרת (21.12.2026). ⚠ לא saveOptOuts מהמסך: רשימה ישנה בדפדפן
+      //   הייתה דורסת את מי שהסיר את עצמו בקישור מאז שהמסך נטען.
+      result = setOptOut(safeDecode(e.parameter.email), safeDecode(e.parameter.phone),
+        String(e.parameter.on) === "1", safeDecode(e.parameter.note));
+    } else if (action === "unsubLinks") {
+      // קישורי הסרה אישיים להודעות WhatsApp (מנהל בלבד — החתימה נוצרת רק בשרת)
+      const list = JSON.parse(safeDecode(e.parameter.list) || "[]");
+      if (!Array.isArray(list)) throw new Error("unsubLinks: הנתונים אינם מערך");
+      result = { ok: true, links: list.slice(0, 80).map(function(x) { return unsubLink(x && x.e, x && x.p); }) };
+    } else if (action === "unsubscribe") {
+      rateLimit("unsub", 120, 3600);
+      result = unsubscribeByToken(p.u, p.t);
+    } else if (action === "resubscribe") {
+      rateLimit("unsub", 120, 3600);
+      result = resubscribeByToken(p.u, p.t);
     } else if (action === "getBroadcastHistory") {
       result = getBroadcastHistory();
     } else if (action === "broadcastStatus") {
       result = broadcastStatus(safeDecode(e.parameter.campaign));
     } else if (action === "previewBroadcast") {
       // HTML של מייל התפוצה בלי לשלוח ובלי Drive — לבדיקת רגרסיה ב-health.html
-      result = { html: buildBroadcastHtml("שנה טובה מצימר שירת הציפורים!\nשורה שנייה <b>לא מודגשת</b>", "image/jpeg", "בדיקה.jpg") };
+      result = { html: buildBroadcastHtml("שנה טובה מצימר שירת הציפורים!\nשורה שנייה <b>לא מודגשת</b>", "image/jpeg", "בדיקה.jpg", "", unsubLink("preview@example.com", "")) };
     } else result = "ok";
   } catch(err) {
     Logger.log((action || "?") + ": " + err);
@@ -343,26 +361,161 @@ function getOptOuts() {
   const rows = getOrCreateSheet(OPTOUT_SHEET).getDataRange().getValues();
   if (rows.length <= 1) return [];
   return rows.slice(1).filter(hasValue).map(function(r) {
-    return { email: String(r[0] || "").trim().toLowerCase(), date: String(r[1] || ""), note: String(r[2] || "") };
-  }).filter(function(x) { return x.email; });
+    return { email: String(r[0] || "").trim().toLowerCase(), date: String(r[1] || ""), note: String(r[2] || ""),
+             phone: normPhone(r[3]) };
+  }).filter(function(x) { return x.email || x.phone; });
 }
 
+// עמודות: מייל, תאריך, הערה, טלפון. הטלפון נוסף 21.12.2026 (הסרה מהודעות WhatsApp) — בסוף,
+// כדי ששורות ישנות לא יזוזו. רשומה מזוהה לפי מייל, ואם אין מייל — לפי טלפון.
 function saveOptOuts(list) {
   const seen = {};
   const rows = [];
   (list || []).forEach(function(o) {
     const em = String(o && o.email || "").trim().toLowerCase();
-    if (!em || seen[em]) return;
-    seen[em] = true;
-    rows.push([em, o.date || "", o.note || ""]);
+    const ph = normPhone(o && o.phone);
+    const k = em || (ph ? "p:" + ph : "");
+    if (!k || seen[k]) return;
+    seen[k] = true;
+    rows.push([em, o.date || "", o.note || "", ph]);
   });
-  writeSheet(getOrCreateSheet(OPTOUT_SHEET), ["מייל", "תאריך", "הערה"], rows);
+  const sheet = getOrCreateSheet(OPTOUT_SHEET);
+  // טקסט ולא מספר — אחרת Sheets מוחק את ה-0 שבתחילת הטלפון
+  sheet.getRange(1, 4, Math.max(rows.length + 1, 2), 1).setNumberFormat("@");
+  writeSheet(sheet, ["מייל", "תאריך", "הערה", "טלפון"], rows);
 }
 
 function optOutMap() {
   const map = {};
-  getOptOuts().forEach(function(o) { map[o.email] = true; });
+  getOptOuts().forEach(function(o) { if (o.email) map[o.email] = true; });
   return map;
+}
+
+// ════════ ⭐ קישור הסרה אוטומטי (21.12.2026) ═════════════════════════════════
+// בכל מייל שידור ובכל הודעת WhatsApp קבוצתית יש קישור אישי לדף unsubscribe.html (GitHub Pages).
+// הדף קורא ל-action=unsubscribe ב-fetch בלי עוגיות — כמו booking.html, כדי שנמען עם כמה חשבונות
+// גוגל לא ייפול על הפניית /u/1/. הקישור מכיל את המייל/הטלפון + חתימת HMAC, ולכן אי אפשר להסיר
+// כתובת של מישהו אחר. הסוד ב-Script Properties (UNSUB_SECRET, נוצר לבד בפעם הראשונה) — ⚠ לא בקוד.
+// Utilities ו-PropertiesService לא דורשים הרשאה חדשה.
+// ⚠ GmailApp לא מאפשר כותרת List-Unsubscribe — לכן הקישור בגוף המייל.
+const UNSUB_PAGE_URL = "https://shirat-hatziporim.github.io/shirat-hatziporim/unsubscribe.html";
+const UNSUB_NOTE = "הסרה עצמית מקישור";
+
+function normEmail(v) {
+  const s = String(v || "").trim().toLowerCase();
+  return /^[^\s@|]+@[^\s@|]+\.[^\s@|]+$/.test(s) && s.length <= 120 ? s : "";
+}
+
+// טלפון ישראלי לצורה אחידה 05XXXXXXXX. Sheets מחזיר לפעמים מספר בלי ה-0, ו-+972 מועתק מוואטסאפ.
+function normPhone(v) {
+  let d = String(v === null || v === undefined ? "" : v).replace(/\D/g, "");
+  if (/^972/.test(d)) d = "0" + d.slice(3);
+  if (d.length === 9 && d.charAt(0) !== "0") d = "0" + d;
+  return d.length >= 9 && d.length <= 11 ? d : "";
+}
+
+function unsubSecret() {
+  const props = PropertiesService.getScriptProperties();
+  let sec = props.getProperty("UNSUB_SECRET");
+  if (!sec) {
+    props.setProperty("UNSUB_SECRET", (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ""));
+    sec = props.getProperty("UNSUB_SECRET");
+  }
+  return sec;
+}
+
+function unsubSig(id) {
+  const raw = Utilities.computeHmacSha256Signature("unsub:" + id, unsubSecret(), Utilities.Charset.UTF_8);
+  return Utilities.base64EncodeWebSafe(raw).replace(/=+$/, "").slice(0, 22);
+}
+
+// קישור אישי. id = "מייל|טלפון" (אחד מהם יכול להיות ריק). ריק אם אין אף אחד תקין.
+function unsubLink(email, phone) {
+  const em = normEmail(email), ph = normPhone(phone);
+  if (!em && !ph) return "";
+  const id = em + "|" + ph;
+  const u = Utilities.base64EncodeWebSafe(Utilities.newBlob(id).getBytes()).replace(/=+$/, "");
+  return UNSUB_PAGE_URL + "?u=" + u + "&t=" + unsubSig(id);
+}
+
+function sameText(a, b) {          // השוואה בזמן קבוע
+  a = String(a || ""); b = String(b || "");
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+// מחזיר {email, phone} אם החתימה תקפה, אחרת null
+function unsubParse(u, t) {
+  u = String(u || ""); t = String(t || "");
+  if (!/^[A-Za-z0-9_-]{4,300}$/.test(u) || !/^[A-Za-z0-9_-]{22}$/.test(t)) return null;
+  let pad = u;
+  while (pad.length % 4) pad += "=";
+  let id;
+  try { id = Utilities.newBlob(Utilities.base64DecodeWebSafe(pad)).getDataAsString("UTF-8"); } catch (err) { return null; }
+  const parts = id.split("|");
+  if (parts.length !== 2) return null;
+  const em = normEmail(parts[0]), ph = normPhone(parts[1]);
+  if (em !== parts[0] || ph !== parts[1] || (!em && !ph)) return null;
+  if (!sameText(unsubSig(id), t)) return null;
+  return { email: em, phone: ph };
+}
+
+function optOutMatches(o, em, ph) {
+  return (em && o.email === em) || (ph && o.phone === ph);
+}
+
+// הוספה/הסרה של רשומה אחת, תחת נעילה. מחזיר את הרשימה המעודכנת.
+// on=true ⇒ ללא דיוור. on=false ⇒ חזרה לדיוור (כל רשומה שתואמת את המייל או את הטלפון).
+function setOptOut(email, phone, on, note) {
+  const em = normEmail(email), ph = normPhone(phone);
+  if (!em && !ph) throw new Error("setOptOut: אין מייל או טלפון תקינים");
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) throw new Error("busy: השרת עסוק, נסו שוב");
+  try {
+    let list = getOptOuts();
+    if (on) {
+      const hit = list.filter(function(o) { return optOutMatches(o, em, ph); })[0];
+      if (hit) {                                   // משלימים את החסר (טלפון למייל קיים וכו')
+        if (!hit.email && em) hit.email = em;
+        if (!hit.phone && ph) hit.phone = ph;
+      } else {
+        list.push({ email: em, phone: ph, date: Utilities.formatDate(new Date(), "Asia/Jerusalem", "dd.MM.yyyy"),
+                    note: String(note || "").slice(0, 120) });
+      }
+    } else {
+      list = list.filter(function(o) { return !optOutMatches(o, em, ph); });
+    }
+    saveOptOuts(list);
+    return getOptOuts();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function unsubscribeByToken(u, t) {
+  const who = unsubParse(u, t);
+  if (!who) return { error: "invalid" };
+  setOptOut(who.email, who.phone, true, UNSUB_NOTE);
+  return { ok: true };
+}
+
+// "הוסרתי בטעות" — מחזיר לרשימה רק רשומה שנוצרה מהקישור. סימון ידני של יעקב לא נמחק מבחוץ.
+function resubscribeByToken(u, t) {
+  const who = unsubParse(u, t);
+  if (!who) return { error: "invalid" };
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) throw new Error("busy");
+  try {
+    const list = getOptOuts();
+    const keep = list.filter(function(o) { return !(optOutMatches(o, who.email, who.phone) && o.note === UNSUB_NOTE); });
+    const removed = list.length - keep.length;
+    if (removed) saveOptOuts(keep);
+    return { ok: true, removed: removed };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function broadcastLogGet(fileKey) {
@@ -510,8 +663,10 @@ function broadcastSend(body) {
       try {
         const name = String(names[i] || "").trim();
         const msg = personalize(message, name);
-        const html = buildBroadcastHtml(msg, st.mimeType, st.name, imgUrl);
-        const plain = (msg.trim() ? msg.trim() + "\n\n" : "") + FROM_NAME + " | " + HOST_PHONE + "\n" + BOOKING_PAGE_URL + "\n" + SITE_URL;
+        const unsub = unsubLink(to, "");
+        const html = buildBroadcastHtml(msg, st.mimeType, st.name, imgUrl, unsub);
+        const plain = (msg.trim() ? msg.trim() + "\n\n" : "") + FROM_NAME + " | " + HOST_PHONE + "\n" + BOOKING_PAGE_URL + "\n" + SITE_URL
+          + (unsub ? "\n\nלהסרה מרשימת התפוצה: " + unsub : "");
         const opts = { htmlBody: html, name: FROM_NAME, replyTo: FROM_EMAIL };
         if (!isImage) opts.attachments = [blob];
         else if (!imgUrl) opts.inlineImages = { broadcastimg: blob };
@@ -572,7 +727,7 @@ function escHtml(s) {
 
 // גוף מייל התפוצה. תמונה מוטמעת בראש המייל (cid:broadcastimg) — המודעה עצמה היא הכותרת.
 // קובץ שאינו תמונה (PDF) מצורף, ובראש המייל מופיע הלוגו הטקסטואלי הרגיל.
-function buildBroadcastHtml(message, mimeType, name, imgUrl) {
+function buildBroadcastHtml(message, mimeType, name, imgUrl, unsubUrl) {
   const isImage = /^image\//.test(String(mimeType || ""));
   const text = String(message || "").trim();
   const paras = text ? escHtml(text).split(/\n{2,}/).map(function(p) {
@@ -597,7 +752,11 @@ function buildBroadcastHtml(message, mimeType, name, imgUrl) {
   // ⚠ ה-media query של wrap() כופה p{font-size:13px!important} במובייל, ולכן הגודל כאן חייב
   //   !important inline. text-size-adjust מצמצם את ההגדלה האוטומטית של Gmail באנדרואיד.
   const optout = "<table width='100%' cellpadding='0' cellspacing='0' style='background:#f5f2ec;'><tr><td style='padding:0 32px 18px;text-align:center;'>"
-    + "<p class='optout' style='margin:0;font-size:11px!important;line-height:1.5!important;color:#aaa;text-align:center;font-family:Arial,sans-serif;-webkit-text-size-adjust:100%;text-size-adjust:100%;'>לא מעוניינים לקבל מאיתנו עדכונים?<br>השיבו למייל זה ונסיר אתכם מהרשימה.</p>"
+    + "<p class='optout' style='margin:0;font-size:11px!important;line-height:1.5!important;color:#aaa;text-align:center;font-family:Arial,sans-serif;-webkit-text-size-adjust:100%;text-size-adjust:100%;'>לא מעוניינים לקבל מאיתנו עדכונים?<br>"
+    // ⭐ קישור הסרה אוטומטי (21.12.2026) — במקום "השיבו למייל". בלי קישור (לא אמור לקרות) — הנוסח הישן.
+    + (unsubUrl
+        ? "<a href='" + escHtml(unsubUrl) + "' style='color:#8a8a8a;text-decoration:underline;'>להסרה מרשימת התפוצה לחצו כאן</a></p>"
+        : "השיבו למייל זה ונסיר אתכם מהרשימה.</p>")
     + "</td></tr></table>";
   return wrap(top + body + ftr() + optout);
 }
