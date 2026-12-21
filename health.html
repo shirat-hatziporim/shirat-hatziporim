@@ -378,9 +378,50 @@ async function checkPage(g){
     chk(g, "ללא דיוור — נרמול טלפון זהה לשרת (סימולציה)", ok, detail);
   }
   chk(g, "אורחים — החיפוש משתמש ב-guestMatches ולא בהשוואת שם/טלפון בלבד",
-      src.indexOf("guests.filter(g => guestMatches(g, guestSearch))")!==-1
+      src.indexOf("const cards = buildPeopleCards(guests, inquiryLeads, guestFilter, guestSearch);")!==-1
+      && src.indexOf("guests.filter(g => guestMatches(g, q))")!==-1
       && src.indexOf('(g.name || "").includes(guestSearch)')===-1,
       "חיפוש לפי מייל לא עבד עד 12.9.2026");
+  // ── אורחים ומתעניינים בלשונית אחת, ככרטיסים (21.12.2026) ──
+  chk(g, "אורחים — גם המתעניינים מוצגים ככרטיסים, עם סינון הכל / אורחים / מתעניינים",
+      src.indexOf('id: "guestFilterBar"')!==-1 && src.indexOf('className: "leadCard"')!==-1
+      && src.indexOf('[["all", "הכל"], ["guests", "👥 אורחים"], ["leads", "🔎 מתעניינים"]]')!==-1
+      && src.indexOf('localStorage.setItem("shirat_guest_filter", v)')!==-1
+      && src.indexOf('children: "גם מתעניין"')!==-1,
+      "בקשת יעקב 21.12.2026 — שהכל יהיה מרוכז בלשונית האורחים");
+  chk(g, "אורחים — כרטיס מתעניין: מחיקה לסל המחזור ושמירה בגיליון, 'ללא דיוור' דרך setOptOut",
+      /function deleteLead\(lead\) \{[\s\S]*?addToTrash\(lead, "lead"\);[\s\S]*?action=saveLeads&leads=/.test(src)
+      && src.indexOf("onClick: () => deleteLead(l)")!==-1
+      && src.indexOf('onClick: () => toggleOptOut(l.email, "", l.phone)')!==-1,
+      "אותה מחיקה כמו ברשימת המתעניינים");
+  chk(g, "אורחים — הייצוא כולל עמודת סוג ואת המתעניינים",
+      src.indexOf('const head = ["סוג", "שם", "טלפון"')!==-1 && src.indexOf('rows.push([q("מתעניין")')!==-1);
+  {
+    let ok=false, detail="";
+    try {
+      const n=src.slice(src.indexOf("function normPhoneOpt(v)"), src.indexOf("// קישורי הסרה אישיים להודעות WhatsApp"));
+      const lm=src.match(/function leadMatches\(l, q\) \{[\s\S]*?\n\}\n/), gm=src.match(/function guestMatches\(g, q\) \{[\s\S]*?\n\}\n/);
+      const a=src.indexOf("function leadDateKey(d)"), b=src.indexOf("// ════════ מייל עם קובץ לכל המתעניינים");
+      const F=new Function(n+lm[0]+gm[0]+src.slice(a,b)+"; return {buildPeopleCards, leadDateKey};")();
+      const G=[{name:"דוד",email:"D@x.com",phone:"0501234567",visits:[1]},{name:"רות",email:"",phone:"0529999999",visits:[]}];
+      const L=[{email:"d@x.com",phone:"",date:"1.6.2026"},{email:"",phone:"529999999",date:"2.6.2026"},
+               {email:"a@x.com",phone:"",date:"1.9.2026"},{email:"b@x.com",phone:"0541112222",date:"20.12.2026"},
+               {email:"a@x.com",phone:"",date:"1.9.2026"},{email:"c@x.com",phone:"",date:""},{email:"",phone:"",date:""}];
+      const r=F.buildPeopleCards(G,L,"all","");
+      const em=arr=>arr.map(x=>x.lead.email||x.lead.phone).join(",");
+      const fails=[];
+      if (em(r.leads)!=="b@x.com,a@x.com,c@x.com") fails.push("מתעניין שהוא אורח / כפילות / סדר: "+em(r.leads));
+      if (!r.guests[0]._wasLead || !r.guests[1]._wasLead) fails.push("סימון 'גם מתעניין' (מייל באותיות גדולות, טלפון בלי 0)");
+      if (r.counts.all!==5 || r.counts.guests!==2 || r.counts.leads!==3) fails.push("ספירה "+JSON.stringify(r.counts));
+      if (F.buildPeopleCards(G,L,"guests","").leads.length || F.buildPeopleCards(G,L,"leads","").guests.length) fails.push("סינון");
+      const s1=F.buildPeopleCards(G,L,"all","054");
+      if (s1.guests.length || em(s1.leads)!=="b@x.com") fails.push("חיפוש לפי טלפון");
+      if (F.leadDateKey("21.12.2026")!=="2026-12-21" || F.leadDateKey("2026-12-21T00:00")!=="2026-12-21" || F.leadDateKey("x")!=="") fails.push("תאריך רישום");
+      ok = a>-1 && b>a && fails.length===0;
+      detail = ok ? "מתעניין שכבר אורח לא מוצג פעמיים; כפילויות נאספות; החדשים קודם; סינון וחיפוש" : "נכשלו: "+fails.join(", ");
+    } catch(e){ detail="שגיאה בהרצה: "+e.message; }
+    chk(g, "אורחים ומתעניינים — בניית הכרטיסים (סימולציה)", ok, detail);
+  }
   chk(g, "מתעניינים — רשומות ריקות (שורות שרד) מסוננות בטעינה",
       /const cleanLeads = arr =>/.test(src) && src.indexOf("cleanLeads(JSON.parse(s))")!==-1 && src.indexOf("const clean = cleanLeads(r);")!==-1,
       "התקלה מ-12.9.2026: הרשימה הוצגה כעשרות שורות ריקות");

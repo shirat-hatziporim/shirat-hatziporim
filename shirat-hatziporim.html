@@ -1025,6 +1025,56 @@ function leadPhoneDisplay(phone) {
   return /^5\d{8}$/.test(d) ? "0" + d : d;
 }
 
+// ════════ אורחים ומתעניינים בלשונית אחת (21.12.2026) ════════
+// תאריך רישום של מתעניין ("21.12.2026" / "21/12/2026" / "2026-12-21") למפתח מיון. לא מזוהה ⇒ "".
+function leadDateKey(d) {
+  const t = String(d || "").trim();
+  let m = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return m[1] + "-" + m[2] + "-" + m[3];
+  m = t.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})/);
+  if (m) return m[3] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[1]).slice(-2);
+  return "";
+}
+// כרטיסי הלשונית: האורחים (בסדר שקיבלו) ואחריהם המתעניינים, החדשים קודם.
+// מתעניין שכבר אורח (אותו מייל או טלפון) לא מקבל כרטיס נפרד — כרטיס האורח מסומן "גם מתעניין".
+// filter: "all" | "guests" | "leads". מחזיר {guests, leads, counts} אחרי חיפוש.
+function buildPeopleCards(guests, leads, filter, q) {
+  const gEmails = new Set(), gPhones = new Set();
+  guests.forEach(g => {
+    const em = String(g.email || "").trim().toLowerCase();
+    const ph = normPhoneOpt(g.phone);
+    if (em) gEmails.add(em);
+    if (ph) gPhones.add(ph);
+  });
+  const leadEmails = new Set(), leadPhones = new Set();
+  const seen = new Set();
+  const onlyLeads = [];
+  (Array.isArray(leads) ? leads : []).forEach((l, i) => {
+    const em = String(l && l.email || "").trim().toLowerCase();
+    const ph = normPhoneOpt(l && l.phone);
+    if (!em && !String(l && l.phone || "").trim()) return;
+    if (em) leadEmails.add(em);
+    if (ph) leadPhones.add(ph);
+    if ((em && gEmails.has(em)) || (ph && gPhones.has(ph))) return;
+    const k = (em || "") + "|" + (ph || String(l.phone || "").trim());
+    if (seen.has(k)) return;
+    seen.add(k);
+    onlyLeads.push({ lead: l, i, dk: leadDateKey(l.date) });
+  });
+  onlyLeads.sort((a, b) => a.dk === b.dk ? b.i - a.i : !a.dk ? 1 : !b.dk ? -1 : b.dk.localeCompare(a.dk));
+  const gOut = guests.filter(g => guestMatches(g, q)).map(g => {
+    const em = String(g.email || "").trim().toLowerCase();
+    const ph = normPhoneOpt(g.phone);
+    return Object.assign({}, g, { _wasLead: !!((em && leadEmails.has(em)) || (ph && leadPhones.has(ph))) });
+  });
+  const lOut = onlyLeads.filter(x => leadMatches(x.lead, q));
+  return {
+    guests: filter === "leads" ? [] : gOut,
+    leads: filter === "guests" ? [] : lOut,
+    counts: { all: gOut.length + lOut.length, guests: gOut.length, leads: lOut.length }
+  };
+}
+
 // ════════ מייל עם קובץ לכל המתעניינים (11.9.2026) ════════
 // JSONP (GET) לא יכול לשאת קובץ — העלאה ושליחה עוברות ב-POST ל-doPost שב-Code.gs.
 // ⚠ גוף הבקשה הוא מחרוזת בלי headers (text/plain) = "בקשה פשוטה" בלי preflight של CORS.
@@ -3653,6 +3703,21 @@ function App() {
   const [showQuickReview, setShowQuickReview] = useState(false);
   const [calSearch, setCalSearch] = useState("");
   const [guestSearch, setGuestSearch] = useState("");
+  // סינון לשונית האורחים: הכל / אורחים / מתעניינים (21.12.2026) — נשמר במכשיר
+  const [guestFilter, setGuestFilter] = useState(() => {
+    try {
+      const v = localStorage.getItem("shirat_guest_filter");
+      return v === "guests" || v === "leads" ? v : "all";
+    } catch {
+      return "all";
+    }
+  });
+  const pickGuestFilter = v => {
+    setGuestFilter(v);
+    try {
+      localStorage.setItem("shirat_guest_filter", v);
+    } catch (e) {}
+  };
   const [guestPopup, setGuestPopup] = useState(null);
   const [guestEditPopup, setGuestEditPopup] = useState(null); // {name,phone,email,rating,notes}
   const [manualGuests, setManualGuests] = useState(() => {
@@ -4079,6 +4144,25 @@ function App() {
     } catch (e) {}
     // שמור ב-Sheets
     const cb = "cb_leads_" + Math.random().toString(36).slice(2);
+    window[cb] = function () {
+      delete window[cb];
+    };
+    const s = document.createElement("script");
+    s.src = SCRIPT_URL + "?action=saveLeads&leads=" + encodeURIComponent(JSON.stringify(updated)) + "&authuser=0&callback=" + cb + "&t=" + Date.now();
+    document.head.appendChild(s);
+  }
+  // מחיקת מתעניין מכרטיס בלשונית האורחים — אותה מחיקה כמו ברשימת המתעניינים (סל מחזור + שמירה בגיליון)
+  function deleteLead(lead) {
+    const i = inquiryLeads.indexOf(lead);
+    if (i < 0) return;
+    if (!confirm("למחוק את " + (lead.email || leadPhoneDisplay(lead.phone) || "הרשומה") + " מרשימת המתעניינים?\n(אפשר לשחזר מסל המחזור)")) return;
+    const updated = inquiryLeads.filter((_, j) => j !== i);
+    setInquiryLeads(updated);
+    try {
+      localStorage.setItem("shirat_leads", JSON.stringify(updated));
+    } catch (e) {}
+    addToTrash(lead, "lead");
+    const cb = "cb_dlc_" + Math.random().toString(36).slice(2);
     window[cb] = function () {
       delete window[cb];
     };
@@ -6466,7 +6550,9 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
           }
         });
         const guests = Object.values(guestMap).sort((a, b) => b.visits.length - a.visits.length);
-        const filteredG = guests.filter(g => guestMatches(g, guestSearch));
+        // ⭐ 21.12.2026: גם המתעניינים מוצגים כאן ככרטיסים (סינון הכל / אורחים / מתעניינים)
+        const cards = buildPeopleCards(guests, inquiryLeads, guestFilter, guestSearch);
+        const filteredG = cards.guests;
         return /*#__PURE__*/_jsxs("div", {
           children: [/*#__PURE__*/_jsxs("div", {
             style: {
@@ -6536,12 +6622,16 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
               }), /*#__PURE__*/_jsx("button", {
                 onClick: () => {
                   const q = v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
-                  const head = ["שם", "טלפון", "מייל", "דירוג", "מספר ביקורים", "ביקור אחרון", "סה\"כ הוצאה (₪)", "הערות"];
+                  const head = ["סוג", "שם", "טלפון", "מייל", "דירוג", "מספר ביקורים", "ביקור אחרון", "סה\"כ הוצאה (₪)", "הערות"];
+                  const ph = v => v ? '="' + leadPhoneDisplay(String(v).replace(/"/g, "")) + '"' : "";
                   const rows = guests.map(g => {
                     const vs = g.visits.slice().sort((a, b) => (b.checkin || "").localeCompare(a.checkin || ""));
                     const spent = g.visits.reduce((s, b) => s + (Number(b.total) || 0), 0);
-                    return [q(g.name), g.phone ? '="' + String(g.phone).replace(/"/g, "") + '"' : "", q(g.email), g.rating || "", g.visits.length, vs[0] ? q(vs[0].checkin) : "", spent, q(g.notes)].join(",");
+                    return [q("אורח"), q(g.name), ph(g.phone), q(g.email), g.rating || "", g.visits.length, vs[0] ? q(vs[0].checkin) : "", spent, q(g.notes)].join(",");
                   });
+                  // המתעניינים (בלי מי שכבר אורח) — כל הרשימה, בלי תלות בחיפוש ובסינון
+                  const allLeads = buildPeopleCards(guests, inquiryLeads, "leads", "").leads;
+                  allLeads.forEach(x => rows.push([q("מתעניין"), "", ph(x.lead.phone), q(x.lead.email), "", 0, "", 0, q(x.lead.date ? "נרשם " + x.lead.date : "")].join(",")));
                   const csv = "\uFEFF" + [head.map(q).join(","), ...rows].join("\r\n");
                   const blob = new Blob([csv], {
                     type: "text/csv;charset=utf-8;"
@@ -6563,18 +6653,43 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
                 children: "📥 ייצוא הכל"
               })]
             })]
+          }), /*#__PURE__*/_jsx("div", {
+            id: "guestFilterBar",
+            style: {
+              display: "flex",
+              gap: 8,
+              marginBottom: 12,
+              flexWrap: "wrap"
+            },
+            children: [["all", "הכל"], ["guests", "👥 אורחים"], ["leads", "🔎 מתעניינים"]].map(([k, l]) => /*#__PURE__*/_jsx("button", {
+              className: "guestFilterBtn",
+              onClick: () => pickGuestFilter(k),
+              style: {
+                padding: "6px 14px",
+                borderRadius: 20,
+                border: "none",
+                cursor: "pointer",
+                background: guestFilter === k ? "#1a1a2e" : "#fff",
+                color: guestFilter === k ? "#fff" : "#5a4e40",
+                fontWeight: guestFilter === k ? 700 : 500,
+                fontSize: 13,
+                fontFamily: "'Heebo',sans-serif",
+                boxShadow: "0 2px 8px rgba(0,0,0,.07)"
+              },
+              children: l + " (" + cards.counts[k] + ")"
+            }, k))
           }), /*#__PURE__*/_jsxs("div", {
             style: {
               display: "grid",
               gap: 10
             },
-            children: [!filteredG.length && /*#__PURE__*/_jsx("p", {
+            children: [!filteredG.length && !cards.leads.length && /*#__PURE__*/_jsx("p", {
               style: {
                 color: "#a09080",
                 fontFamily: "'Heebo',sans-serif",
                 fontSize: 14
               },
-              children: "אין אורחים"
+              children: guestSearch.trim() ? "לא נמצאו תוצאות" : guestFilter === "leads" ? "אין מתעניינים" : guestFilter === "guests" ? "אין אורחים" : "אין אורחים ומתעניינים"
             }), filteredG.map((g, i) => {
               const totalSpent = g.visits.reduce((s, b) => s + (b.total || 0), 0);
               const sorted = g.visits.slice().sort((a, b) => b.checkin.localeCompare(a.checkin));
@@ -6632,6 +6747,17 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
                         fontWeight: 700
                       },
                       children: "ידני"
+                    }), g._wasLead && /*#__PURE__*/_jsx("span", {
+                      title: "נמצא גם ברשימת המתעניינים",
+                      style: {
+                        background: "#e3f2fd",
+                        color: "#1565c0",
+                        borderRadius: 6,
+                        padding: "1px 8px",
+                        fontSize: 11,
+                        fontWeight: 700
+                      },
+                      children: "גם מתעניין"
                     }), isOptedOut(g.email, g.phone) && /*#__PURE__*/_jsx("span", {
                       style: {
                         background: "#fce4ec",
@@ -6734,6 +6860,128 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
                   })]
                 })]
               }, i);
+            }), guestFilter === "all" && filteredG.length > 0 && cards.leads.length > 0 && /*#__PURE__*/_jsx("div", {
+              id: "leadCardsHeader",
+              style: {
+                marginTop: 8,
+                fontSize: 13,
+                fontWeight: 800,
+                color: "#1565c0",
+                fontFamily: "'Heebo',sans-serif",
+                borderBottom: "1.5px solid #d6e4f5",
+                paddingBottom: 4
+              },
+              children: "🔎 מתעניינים (" + cards.leads.length + ")"
+            }), cards.leads.map(({
+              lead: l,
+              i
+            }) => {
+              const title = l.email || leadPhoneDisplay(l.phone);
+              const out = isOptedOut(l.email, l.phone);
+              return /*#__PURE__*/_jsxs("div", {
+                className: "leadCard",
+                style: {
+                  background: "#fff",
+                  borderRadius: 14,
+                  padding: "14px 18px",
+                  boxShadow: "0 2px 10px rgba(0,0,0,.06)",
+                  borderRight: "4px solid #90b8e8",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: 8
+                },
+                children: [/*#__PURE__*/_jsxs("div", {
+                  style: {
+                    flex: 1,
+                    minWidth: 0
+                  },
+                  children: [/*#__PURE__*/_jsxs("div", {
+                    style: {
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      marginBottom: 3,
+                      flexWrap: "wrap"
+                    },
+                    children: [/*#__PURE__*/_jsx("span", {
+                      style: {
+                        fontWeight: 800,
+                        color: "#1a1a2e",
+                        fontFamily: "'Heebo',sans-serif",
+                        fontSize: 15,
+                        direction: "ltr",
+                        wordBreak: "break-all"
+                      },
+                      children: title
+                    }), /*#__PURE__*/_jsx("span", {
+                      style: {
+                        background: "#e3f2fd",
+                        color: "#1565c0",
+                        borderRadius: 6,
+                        padding: "1px 8px",
+                        fontSize: 11,
+                        fontWeight: 700
+                      },
+                      children: "מתעניין"
+                    }), out && /*#__PURE__*/_jsx("span", {
+                      style: {
+                        background: "#fce4ec",
+                        color: "#c62828",
+                        borderRadius: 6,
+                        padding: "1px 8px",
+                        fontSize: 11,
+                        fontWeight: 700
+                      },
+                      children: "🚫 ללא דיוור"
+                    })]
+                  }), l.email && l.phone && /*#__PURE__*/_jsx("div", {
+                    style: {
+                      fontSize: 12,
+                      color: "#8a7e6e",
+                      fontFamily: "'Heebo',sans-serif"
+                    },
+                    children: leadPhoneDisplay(l.phone)
+                  }), l.date && /*#__PURE__*/_jsxs("div", {
+                    style: {
+                      fontSize: 12,
+                      color: "#8a7e6e",
+                      fontFamily: "'Heebo',sans-serif",
+                      marginTop: 2
+                    },
+                    children: ["נרשם: ", l.date]
+                  })]
+                }), /*#__PURE__*/_jsxs("div", {
+                  style: {
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "flex-end",
+                    gap: 6
+                  },
+                  children: [/*#__PURE__*/_jsx("button", {
+                    className: "optOutBtn",
+                    onClick: () => toggleOptOut(l.email, "", l.phone),
+                    title: out ? "החזרה לרשימת הדיוור" : "לא לשלוח למתעניין זה מיילים והודעות קבוצתיים",
+                    style: {
+                      ...(out ? bS("#e8f5e9", "#2e7d32") : bS("#f0eee8", "#7a6a58")),
+                      fontSize: 12,
+                      padding: "5px 12px"
+                    },
+                    children: out ? "✉️ החזר לדיוור" : "🚫 ללא דיוור"
+                  }), /*#__PURE__*/_jsx("button", {
+                    className: "leadCardDelete",
+                    onClick: () => deleteLead(l),
+                    title: "מחיקה מרשימת המתעניינים",
+                    style: {
+                      ...bS("#fce4ec", "#c62828"),
+                      fontSize: 12,
+                      padding: "5px 12px"
+                    },
+                    children: "🗑️"
+                  })]
+                })]
+              }, "l" + i);
             })]
           })]
         });
