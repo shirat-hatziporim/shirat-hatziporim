@@ -54,11 +54,33 @@
     setTimeout(function(){ inp.focus(); }, 0);
     return false;
   };
+  function apiJsonp(el, url){
+    fetch(url, { credentials: "omit" })
+      .then(function(r){ return r.text(); })
+      .then(function(t){
+        var m = t.match(/^\s*([A-Za-z_$][\w$]*)\(([\s\S]*)\)\s*;?\s*$/);
+        if (!m) throw new Error("bad response");
+        return { cb: m[1], data: JSON.parse(m[2]) };
+      })
+      .then(function(res){
+        // setTimeout — כדי ששגיאה בתוך ה-callback לא תדווח בטעות כשגיאת רשת
+        setTimeout(function(){ if (typeof window[res.cb] === "function") window[res.cb](res.data); }, 0);
+      }, function(){ el.dispatchEvent(new Event("error")); });
+  }
   try {
     var d = Object.getOwnPropertyDescriptor(HTMLScriptElement.prototype, "src");
+    // ⭐ (23.12.2026) קריאות לשרת לא נטענות כ-<script> (שנשלח עם עוגיות גוגל — עם כמה חשבונות
+    // מחוברים גוגל מפנה ל-/u/1/ והשמירה/המייל נכשלים), אלא ב-fetch בלי עוגיות.
+    // ה-callback וה-onerror של כל קוראי ה-JSONP ממשיכים לעבוד כרגיל.
     Object.defineProperty(HTMLScriptElement.prototype, "src", {
-      configurable: true, enumerable: d.enumerable, get: d.get,
-      set: function(v){ d.set.call(this, window.withAdminKey(String(v))); }
+      configurable: true, enumerable: d.enumerable,
+      get: function(){ return this.__apiUrl || d.get.call(this); },
+      set: function(v){
+        var url = window.withAdminKey(String(v));
+        if (url.indexOf(BASE) !== 0) { d.set.call(this, url); return; }
+        this.__apiUrl = url;
+        apiJsonp(this, url.replace(/&authuser=0(?=&|$)/g, ""));
+      }
     });
   } catch(e) { console.error("admin key hook failed", e); }
   if (!window.getAdminKey() && window.self === window.top) {
@@ -90,7 +112,7 @@ function sendConfirmationEmail(booking){
     else fail("שגיאת שרת: "+((r&&r.error)||JSON.stringify(r)));
   };
   const s=document.createElement("script");
-  s.onerror=()=>fail("שגיאת רשת (network) — בדרך כלל כמה חשבונות גוגל בדפדפן. נסה בגלישה בסתר. אורך הקישור: "+s.src.length);
+  s.onerror=()=>fail("שגיאת רשת (network) — בדוק את החיבור לאינטרנט ונסה שוב. אורך הקישור: "+s.src.length);
   s.src=url+"&callback="+cb+"&t="+Date.now();
   document.head.appendChild(s);
 }
