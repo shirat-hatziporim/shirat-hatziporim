@@ -237,12 +237,21 @@ textarea{resize:vertical;min-height:70px;direction:rtl;}
         <input type="email" id="guestEmail" placeholder="name@gmail.com" dir="ltr">
       </div>
       <div class="field">
-        <label>מספר אורחים</label>
-        <select id="guestCount" onchange="calcPrice()">
-          <option value="1">1 אורח</option>
-          <option value="2" selected>2 אורחים</option>
-          <option value="3">3 אורחים</option>
-          <option value="4">4 אורחים</option>
+        <label>מבוגרים</label>
+        <select id="adultCount" onchange="syncParty()">
+          <option value="1">1</option>
+          <option value="2" selected>2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>ילדים (יחד עד 4 נופשים)</label>
+        <select id="childCount" onchange="syncParty()">
+          <option value="0" selected>0</option>
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
         </select>
       </div>
       <div class="field">
@@ -704,11 +713,25 @@ function isSummer(ds){
 }
 function summerMult(ds){ return isSummer(ds)?1.2:1; }
 
+// מבוגרים + ילדים — עד 4 נופשים
+function partyCount(){
+  const adults=parseInt(document.getElementById("adultCount").value)||2;
+  const children=Math.min(parseInt(document.getElementById("childCount").value)||0, 4-adults);
+  return {adults, children, guests:adults+children};
+}
+function syncParty(){
+  const sel=document.getElementById("childCount");
+  const max=4-(parseInt(document.getElementById("adultCount").value)||2);
+  Array.from(sel.options).forEach(o=>{ o.disabled=Number(o.value)>max; });
+  if(Number(sel.value)>max) sel.value=String(max);
+  calcPrice();
+}
+
 function calcPrice(){
   const ci=document.getElementById("checkin").value;
   const co=document.getElementById("checkout").value;
   if(!ci||!co||co<=ci){ hidePrice(); return; }
-  const guests=parseInt(document.getElementById("guestCount").value)||2;
+  const guests=partyCount().guests;
 
   // זיהוי אוטומטי של חבילה
   const ciDate=new Date(ci+"T12:00:00");
@@ -931,7 +954,7 @@ async function submitBooking(){
   const pb=document.getElementById("priceBox");
   const total=pb._total||0;
   const nights=pb._nights||0;
-  const guests=parseInt(document.getElementById("guestCount").value)||2;
+  const {guests,children}=partyCount();
   const babies=parseInt(document.getElementById("babyCount").value)||0;
   const roomLabel=pb._roomLabel||`${nights} לילות`;
   const email=document.getElementById("guestEmail").value.trim();
@@ -943,7 +966,7 @@ async function submitBooking(){
     id:Date.now(),
     name,phone,email,
     checkin,checkout,
-    guests,extraGuests:Math.max(0,guests-2),babies,
+    guests,extraGuests:Math.max(0,guests-2),children,babies,
     status:"pending",
     total,paid:0,nights,
     guestExtra:roomLabel,

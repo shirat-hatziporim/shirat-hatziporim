@@ -1196,6 +1196,9 @@ async function checkAssets(g, src){
         r.text.indexOf("extraGuest:300")!==-1
           ? "הטופס הציבורי עדיין מחשב ₪300 — יציג ללקוח מחיר גבוה מהמערכת"
           : "PRICES.extraGuest = 200");
+    chk(g, "טופס ההזמנה — שדות מבוגרים / ילדים",
+        r.text.indexOf('id="adultCount"')!==-1 && r.text.indexOf('id="childCount"')!==-1 && r.text.indexOf("children,babies")!==-1,
+        "חסרים שדות מבוגרים / ילדים בטופס הציבורי");
     chk(g, "טופס ההזמנה — מקסימום 4 אורחים בבורר (קיבולת 4)",
         r.text.indexOf('<option value="4">')!==-1 && r.text.indexOf('<option value="5">')===-1,
         r.text.indexOf('<option value="5">')!==-1

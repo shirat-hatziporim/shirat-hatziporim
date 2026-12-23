@@ -73,8 +73,8 @@ function cellSafe(v) {
 
 // הזמנה מהטופס הציבורי — רק שדות מותרים; סטטוס/תשלום/דגלים נקבעים כאן ולא ע"י הלקוח.
 const PUBLIC_BOOKING_FIELDS = ["name","phone","email","checkin","checkout","guests",
-  "extraGuests","babies","babyCrib","notes","total","nights","guestExtra","voucherCode"];
-const NUMERIC_BOOKING_FIELDS = { guests: 1, extraGuests: 1, babies: 1, total: 1, nights: 1 };
+  "extraGuests","children","babies","babyCrib","notes","total","nights","guestExtra","voucherCode"];
+const NUMERIC_BOOKING_FIELDS = { guests: 1, extraGuests: 1, children: 1, babies: 1, total: 1, nights: 1 };
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function sanitizePublicBooking(b) {
