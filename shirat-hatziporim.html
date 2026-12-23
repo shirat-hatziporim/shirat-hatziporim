@@ -70,7 +70,7 @@
 <script>
 function sendConfirmationEmail(booking){
   if(!booking.email) return;
-  if(booking.status!=="confirmed") return;
+  if(booking.status!=="confirmed"){ alert("⚠ מייל האישור לא נשלח: ההזמנה לא בסטטוס מאושרת"); return; }
   const fd=d=>d?new Date(d).toLocaleDateString("he-IL",{day:"numeric",month:"numeric",year:"numeric"}):"";
   const nights=booking.nights||(()=>{
     const a=new Date(booking.checkin),b=new Date(booking.checkout);
@@ -79,8 +79,18 @@ function sendConfirmationEmail(booking){
   const b={...booking, nights};
   const url=window.SCRIPT_URL+"?action=sendConfirm&booking="+encodeURIComponent(JSON.stringify(b))+"&authuser=0";
   const cb="cb_"+Math.random().toString(36).slice(2);
-  window[cb]=function(r){delete window[cb];console.log("אישור נשלח:",r);};
+  // מציגים את התוצאה האמיתית מהשרת — לא "נשלח" לפני שיש תשובה
+  let done=false;
+  const finish=msg=>{ if(done) return; done=true; clearTimeout(timer); alert(msg); };
+  const fail=why=>finish("⚠ מייל האישור ל־"+booking.email+" לא אושר כנשלח.\n\n"+why);
+  const timer=setTimeout(()=>fail("אין תשובה מהשרת (timeout) — בדוק בדואר היוצא לפני שליחה חוזרת"),45000);
+  window[cb]=function(r){
+    delete window[cb];
+    if(r==="ok") finish("✅ מייל אישור נשלח ל־"+booking.email);
+    else fail("שגיאת שרת: "+((r&&r.error)||JSON.stringify(r)));
+  };
   const s=document.createElement("script");
+  s.onerror=()=>fail("שגיאת רשת (network) — בדרך כלל כמה חשבונות גוגל בדפדפן. נסה בגלישה בסתר. אורך הקישור: "+s.src.length);
   s.src=url+"&callback="+cb+"&t="+Date.now();
   document.head.appendChild(s);
 }
@@ -1793,8 +1803,7 @@ function sendConfirmEmail(b) {
     alert("לא הוזן מייל ללקוח זה");
     return;
   }
-  sendConfirmationEmail(b);
-  alert("מייל אישור נשלח ל־" + b.email + " ✅");
+  sendConfirmationEmail(b); // ההודעה על הצלחה/כישלון מגיעה משם, אחרי תשובת השרת
 }
 
 // ── Styles ──

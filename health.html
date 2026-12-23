@@ -853,6 +853,12 @@ async function checkBackend(g){
     chk(g, "מייל ביקורת — preview (action=previewReview)", false, e.message + " (ייתכן שצריך לפרוס מחדש את Code.gs עם previewReview)");
   }
   // ── 25.11.2026: בקשת ביקורת בוואטסאפ כוללת את כל ארבעת הקישורים ──
+  // ── מייל אישור בניהול: "נשלח" רק אחרי תשובת השרת ──
+  try {
+    const a = await (await fetch("shirat-hatziporim.html?t=" + Date.now())).text();
+    chk(g, "ניהול — כישלון בשליחת מייל אישור מוצג למשתמש",
+        a.indexOf('r==="ok"')!==-1 && a.indexOf('alert("מייל אישור נשלח')===-1, "ההודעה מוצגת לפי תשובת השרת");
+  } catch(e){ chk(g, "ניהול — הודעת שליחת מייל אישור", false, e.message); }
   try {
     const src = await (await fetch("shirat-hatziporim.html?t=" + Date.now())).text();
     const a = src.indexOf("function sendReviewWhatsApp");
