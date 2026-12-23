@@ -826,6 +826,11 @@ async function checkBackend(g){
     chk(g, "מייל אישור — פרטי ההזמנה בטבלה מיושרת",
         html.indexOf("#ebe5d9")!==-1 && html.indexOf("<br><span style='font-weight:400;color:#8a6a3a")===-1,
         html.indexOf("#ebe5d9")===-1 ? "עדיין הפריסה הישנה (תבליטים + <br>) — ייתכן שהפריסה לא התעדכנה" : "טבלת תווית | ערך");
+    // ── הנחה מוצגת במייל האישור: מחיר מלא ← הנחה ← לתשלום ──
+    const dh = (data && data.discountHtml) || "";
+    const dOk = ["מחיר מלא","1,200","הנחה","200","לתשלום","1,000"].every(function(x){return dh.indexOf(x)!==-1;});
+    chk(g, "מייל אישור — ההנחה מוצגת (מחיר מלא, הנחה, לתשלום)", dOk && html.indexOf("מחיר מלא")===-1,
+        dOk ? "1,200 − 200 = 1,000" : "ההנחה לא מופיעה — ייתכן שהפריסה לא התעדכנה");
   } catch(e){
     chk(g, "מייל אישור — preview (action=previewConfirm)", false, e.message + " (ייתכן שצריך לפרוס מחדש את Code.gs עם previewConfirm)");
   }

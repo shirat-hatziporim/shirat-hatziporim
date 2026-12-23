@@ -1197,7 +1197,23 @@ function previewReview() {
 
 function previewConfirm() {
   // שישי→שבת 16–17.10.2026: ה׳–ו׳ חשוון תשפ״ז, שבת פרשת נח — לבדיקת התאריך העברי והפרשה
-  return { html: buildConfirmHtml({ name: "בדיקה", checkin: "2026-10-16", checkout: "2026-10-17", nights: 1, guests: 2, extraGuests: 0, babies: 0, total: 1200 }) };
+  return { html: buildConfirmHtml({ name: "בדיקה", checkin: "2026-10-16", checkout: "2026-10-17", nights: 1, guests: 2, extraGuests: 0, babies: 0, total: 1200 }),
+    discountHtml: buildConfirmHtml({ name: "בדיקה", checkin: "2026-10-16", checkout: "2026-10-17", nights: 1, guests: 2, extraGuests: 0, babies: 0, total: 1000, discount: 200 }) };
+}
+
+// שורות המחיר: עם הנחה — מחיר לפני הנחה, ההנחה (ושובר אם יש) והסכום לתשלום. בלי הנחה — "עלות" בלבד.
+// b.total הוא הסכום אחרי ההנחה והשובר, ולכן המחיר המקורי משוחזר בחיבור.
+function priceRows(b) {
+  const nis = function(n) { return "&#8362;" + Number(n || 0).toLocaleString(); };
+  const total = "<span style='color:#5a9e4f;font-size:15px;'>" + nis(b.total) + "</span>";
+  const discount = Number(b.discount) || 0, voucher = Number(b.voucherValue) || 0;
+  if (discount <= 0) return [["&#x1F4B0; עלות", total]];
+  return [
+    ["&#x1F3F7; מחיר מלא", "<span style='text-decoration:line-through;color:#999;'>" + nis((Number(b.total) || 0) + discount + voucher) + "</span>"],
+    ["&#x2702; הנחה", "<span style='color:#c0392b;'>" + nis(discount) + "</span>"],
+    voucher > 0 ? ["&#x1F381; שובר מתנה", nis(voucher)] : null,
+    ["&#x1F4B0; לתשלום", total]
+  ];
 }
 
 // גוף מייל האישור (מסלול ה-HTML המעוצב)
@@ -1214,8 +1230,7 @@ function buildConfirmBody(b) {
           ["&#x1F319; לילות", b.nights||""],
           ["&#x1F46A; אורחים", ((b.guests||2)+(b.extraGuests||0)) + " נפשות"],
           (b.babies>0 ? ["&#x1F476; תינוקות", b.babies] : null),
-          ["&#x1F4B0; עלות", "<span style='color:#5a9e4f;font-size:15px;'>&#8362;" + Number(b.total||0).toLocaleString() + "</span>"]
-        ]),
+        ].concat(priceRows(b))),
         "#5a9e4f"
       )
     + "<p style='font-size:15px;color:#222;font-weight:700;margin:0 0 10px;'>&#x1F4B3; נא להעביר מקדמה בסך 500 ש\"ח:</p>"
