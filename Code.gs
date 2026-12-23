@@ -1198,7 +1198,18 @@ function previewReview() {
 function previewConfirm() {
   // שישי→שבת 16–17.10.2026: ה׳–ו׳ חשוון תשפ״ז, שבת פרשת נח — לבדיקת התאריך העברי והפרשה
   return { html: buildConfirmHtml({ name: "בדיקה", checkin: "2026-10-16", checkout: "2026-10-17", nights: 1, guests: 2, extraGuests: 0, babies: 0, total: 1200 }),
-    discountHtml: buildConfirmHtml({ name: "בדיקה", checkin: "2026-10-16", checkout: "2026-10-17", nights: 1, guests: 2, extraGuests: 0, babies: 0, total: 1000, discount: 200 }) };
+    discountHtml: buildConfirmHtml({ name: "בדיקה", checkin: "2026-10-16", checkout: "2026-10-17", nights: 1, guests: 4, extraGuests: 2, babies: 1, total: 1000, discount: 200 }) };
+}
+
+// שורות האורחים: מבוגרים (עד 2), ילדים (האורחים הנוספים), תינוקות.
+// ⚠ הזמנה מהטופס הציבורי שומרת ב-guests את הסך הכל (כולל הנוספים) — לכן המבוגרים מוגבלים ל-2.
+function guestRows(b) {
+  const adults = Math.min(Number(b.guests) || 2, 2), children = Number(b.extraGuests) || 0, babies = Number(b.babies) || 0;
+  return [
+    ["&#x1F46B; מבוגרים", adults],
+    children > 0 ? ["&#x1F9D2; ילדים", children] : null,
+    babies > 0 ? ["&#x1F476; תינוקות", babies] : null
+  ];
 }
 
 // שורות המחיר: עם הנחה — מחיר לפני הנחה, ההנחה (ושובר אם יש) והסכום לתשלום. בלי הנחה — "עלות" בלבד.
@@ -1227,10 +1238,8 @@ function buildConfirmBody(b) {
           dateRow("&#x1F4C5; הגעה", b.checkin),
           dateRow("&#x1F4C5; יציאה", b.checkout),
           shabbatRow(b),
-          ["&#x1F319; לילות", b.nights||""],
-          ["&#x1F46A; אורחים", ((b.guests||2)+(b.extraGuests||0)) + " נפשות"],
-          (b.babies>0 ? ["&#x1F476; תינוקות", b.babies] : null),
-        ].concat(priceRows(b))),
+          ["&#x1F319; לילות", b.nights||""]
+        ].concat(guestRows(b), priceRows(b))),
         "#5a9e4f"
       )
     + "<p style='font-size:15px;color:#222;font-weight:700;margin:0 0 10px;'>&#x1F4B3; נא להעביר מקדמה בסך 500 ש\"ח:</p>"
