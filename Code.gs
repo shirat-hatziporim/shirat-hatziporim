@@ -788,7 +788,7 @@ const CHUNK_TTL = 600;
 
 // סדר העמודות בלשונית ההזמנות. היה משוכפל inline ב-saveAll וב-addBooking —
 // רוכז לקבוע אחד כדי ש-upsertBooking לא יוכל לסטות מהם.
-const BOOKING_HEADERS = ["id","name","phone","email","checkin","checkout","guests","extraGuests","babies","babyCrib","status","notes","paid","total","nights","guestExtra","discount","deposit","depositMethod","rating","receiptIssued","source","balanceMethod","sentConfirm","sentReminder","sentReview","sentAutoReminder","sentAutoReview","voucherCode","voucherValue","voucherOverride"];
+const BOOKING_HEADERS = ["id","name","phone","email","checkin","checkout","guests","extraGuests","babies","babyCrib","status","notes","paid","total","nights","guestExtra","discount","deposit","depositMethod","rating","receiptIssued","source","balanceMethod","sentConfirm","sentReminder","sentReview","sentAutoReminder","sentAutoReview","voucherCode","voucherValue","voucherOverride","children"];
 
 // כשנוספות עמודות ל-BOOKING_HEADERS — מרחיבים את הגיליון ומעדכנים את שורת הכותרות,
 // אחרת getRange חורג מגבולות הגיליון ו-getBookings לא מכיר את השדות החדשים.
@@ -1198,13 +1198,17 @@ function previewReview() {
 function previewConfirm() {
   // שישי→שבת 16–17.10.2026: ה׳–ו׳ חשוון תשפ״ז, שבת פרשת נח — לבדיקת התאריך העברי והפרשה
   return { html: buildConfirmHtml({ name: "בדיקה", checkin: "2026-10-16", checkout: "2026-10-17", nights: 1, guests: 2, extraGuests: 0, babies: 0, total: 1200 }),
-    discountHtml: buildConfirmHtml({ name: "בדיקה", checkin: "2026-10-16", checkout: "2026-10-17", nights: 1, guests: 4, extraGuests: 2, babies: 1, total: 1000, discount: 200 }) };
+    discountHtml: buildConfirmHtml({ name: "בדיקה", checkin: "2026-10-16", checkout: "2026-10-17", nights: 1, guests: 4, extraGuests: 2, children: 2, babies: 1, total: 1000, discount: 200 }),
+    adultsHtml: buildConfirmHtml({ name: "בדיקה", checkin: "2026-10-16", checkout: "2026-10-17", nights: 1, guests: 2, extraGuests: 2, children: 0, babies: 0, total: 1600 }) };
 }
 
 // שורות האורחים: מבוגרים (עד 2), ילדים (האורחים הנוספים), תינוקות.
 // ⚠ הזמנה מהטופס הציבורי שומרת ב-guests את הסך הכל (כולל הנוספים) — לכן המבוגרים מוגבלים ל-2.
 function guestRows(b) {
-  const adults = Math.min(Number(b.guests) || 2, 2), children = Number(b.extraGuests) || 0, babies = Number(b.babies) || 0;
+  const extra = Number(b.extraGuests) || 0, total = Math.min(Number(b.guests) || 2, 2) + extra, babies = Number(b.babies) || 0;
+  // בלי שדה "ילדים" (הזמנות ישנות / טופס ציבורי) — הנוספים נחשבים ילדים
+  const children = (b.children === undefined || b.children === "") ? extra : Number(b.children) || 0;
+  const adults = total - children;
   return [
     ["&#x1F46B; מבוגרים", adults],
     children > 0 ? ["&#x1F9D2; ילדים", children] : null,

@@ -2047,6 +2047,21 @@ function BookingForm({
     ...p,
     [k]: v
   }));
+  // מבוגרים/ילדים — נשמרים כ-guests (עד 2) + extraGuests (מעל 2, בתשלום) + children
+  const partyExtra = parseInt(f.extraGuests) || 0;
+  const partyTotal = Math.min(parseInt(f.guests) || 2, 2) + partyExtra;
+  const partyChildren = f.children === undefined || f.children === "" ? partyExtra : Math.min(Number(f.children) || 0, partyTotal - 1);
+  const partyAdults = partyTotal - partyChildren;
+  const setParty = (adults, children) => {
+    const a = Math.max(1, Math.min(4, adults)),
+      c = Math.max(0, Math.min(4 - a, children));
+    setF(p => ({
+      ...p,
+      guests: Math.min(2, a + c),
+      extraGuests: Math.max(0, a + c - 2),
+      children: c
+    }));
+  };
   const discount = parseInt(f.discount) || 0;
   const {
     total: baseTotal,
@@ -2233,31 +2248,31 @@ function BookingForm({
             },
             children: [/*#__PURE__*/_jsxs("div", {
               children: [/*#__PURE__*/_jsx(Lbl, {
-                children: "אורחים בסיס (עד 2)"
+                children: "מבוגרים"
               }), /*#__PURE__*/_jsx("input", {
                 style: iS(),
                 type: "number",
                 min: 1,
-                max: 2,
-                value: f.guests,
+                max: 4,
+                value: partyAdults,
                 onFocus: e => e.target.select(),
-                onChange: e => set("guests", parseInt(e.target.value) || 1)
+                onChange: e => setParty(parseInt(e.target.value) || 1, partyChildren)
               })]
             }), /*#__PURE__*/_jsxs("div", {
               children: [/*#__PURE__*/_jsx(Lbl, {
-                children: "נוספים (₪200/אדם)"
+                children: "ילדים"
               }), /*#__PURE__*/_jsx("input", {
                 style: iS(),
                 type: "number",
                 min: 0,
-                max: 2,
-                value: f.extraGuests,
+                max: 3,
+                value: partyChildren,
                 onFocus: e => e.target.select(),
-                onChange: e => set("extraGuests", parseInt(e.target.value) || 0)
+                onChange: e => setParty(partyAdults, parseInt(e.target.value) || 0)
               })]
             }), /*#__PURE__*/_jsxs("div", {
               children: [/*#__PURE__*/_jsx(Lbl, {
-                children: "תינוקות (ללא תשלום)"
+                children: "תינוקות"
               }), /*#__PURE__*/_jsx("input", {
                 style: iS(),
                 type: "number",
@@ -2268,6 +2283,13 @@ function BookingForm({
                 onChange: e => set("babies", parseInt(e.target.value) || 0)
               })]
             })]
+          }), /*#__PURE__*/_jsx("div", {
+            style: {
+              fontSize: 12,
+              color: "#8a6a3a",
+              marginTop: 4
+            },
+            children: "עד 4 נפשות. כל נפש מעל 2: ₪200 ללילה. תינוקות ללא תשלום."
           }), /*#__PURE__*/_jsx("div", {
             style: {
               marginTop: 8,

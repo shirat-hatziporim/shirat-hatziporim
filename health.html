@@ -164,11 +164,10 @@ async function checkPage(g){
   chk(g, "אין טוקן Airtable בקוד", !/pat[A-Za-z0-9]{14}\.[a-f0-9]{40,}/.test(src) && src.indexOf("AIRTABLE_TOKEN")===-1);
   chk(g, "כתובת ה-Apps Script מוגדרת", src.indexOf("script.google.com/macros/")!==-1);
   // ── קיבולת 4 נופשים (הוכרעה 26.8.2026): 2 בסיס + עד 2 תוספת ──
-  chk(g, "לוח הניהול — שדה 'נוספים' מוגבל ל-2 (קיבולת 4)",
-      /max:\s*2,\s*value:\s*f\.extraGuests/.test(src),
-      /max:\s*4,\s*value:\s*f\.extraGuests/.test(src)
-        ? "השדה עדיין max:4 — מאפשר להזין הזמנה של 6 נפשות. לתקן ב-shirat-hatziporim.html"
-        : "2 בסיס + עד 2 תוספת = 4");
+  chk(g, "לוח הניהול — שדות מבוגרים / ילדים, עד 4 נפשות",
+      src.indexOf('children: "מבוגרים"')!==-1 && src.indexOf('children: "ילדים"')!==-1
+      && src.indexOf("Math.min(4 - a, children)")!==-1,
+      "מבוגרים + ילדים מוגבלים ל-4");
   // ── כתובת אתר הצימר: עברה ל-Netlify ב-15.11.2026 (במקום site123) ──
   chk(g, "לוח הניהול — תבנית המתעניינים מפנה לאתר החדש",
       src.indexOf("אתר הצימר: https://shirathatziporim.com/")!==-1 && src.indexOf("https://639885bfa3564.site123.me")===-1,
@@ -832,6 +831,10 @@ async function checkBackend(g){
     chk(g, "מייל אישור — שורות מבוגרים / ילדים / תינוקות",
         ["מבוגרים","ילדים","תינוקות"].every(function(x){return dh.indexOf(x)!==-1;}) && dh.indexOf("נפשות")===-1,
         dh.indexOf("ילדים")===-1 ? "אין שורת ילדים — ייתכן שהפריסה לא התעדכנה" : "2 מבוגרים, 2 ילדים, 1 תינוק");
+    const ah = (data && data.adultsHtml) || "";
+    chk(g, "מייל אישור — 4 מבוגרים בלי שורת ילדים",
+        ah.indexOf("מבוגרים")!==-1 && ah.indexOf(">4<")!==-1 && ah.indexOf("ילדים</td>")===-1,
+        ah ? "4 מבוגרים" : "ייתכן שהפריסה לא התעדכנה");
     chk(g, "מייל אישור — ההנחה מוצגת (מחיר מלא, הנחה, לתשלום)", dOk && html.indexOf("מחיר מלא")===-1,
         dOk ? "1,200 − 200 = 1,000" : "ההנחה לא מופיעה — ייתכן שהפריסה לא התעדכנה");
   } catch(e){
