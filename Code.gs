@@ -764,6 +764,7 @@ function buildBroadcastHtml(message, mimeType, name, imgUrl, unsubUrl) {
   //   !important inline. text-size-adjust מצמצם את ההגדלה האוטומטית של Gmail באנדרואיד.
   const optout = "<table width='100%' cellpadding='0' cellspacing='0' style='background:#f5f2ec;'><tr><td style='padding:0 32px 18px;text-align:center;'>"
     + "<p class='optout' style='margin:0;font-size:11px!important;line-height:1.5!important;color:#aaa;text-align:center;font-family:Arial,sans-serif;-webkit-text-size-adjust:100%;text-size-adjust:100%;'>לא מעוניינים לקבל מאיתנו עדכונים?<br>"
+    + "נא לא לסמן את ההודעה כספאם, אפשר פשוט להסיר את עצמכם:<br>"
     // ⭐ קישור הסרה אוטומטי (21.12.2026) — במקום "השיבו למייל". בלי קישור (לא אמור לקרות) — הנוסח הישן.
     + (unsubUrl
         ? "<a href='" + escHtml(unsubUrl) + "' style='color:#8a8a8a;text-decoration:underline;'>להסרה מרשימת התפוצה לחצו כאן</a></p>"
