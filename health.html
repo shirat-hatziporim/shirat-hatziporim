@@ -288,7 +288,7 @@ async function checkPage(g){
       try {
         const f = new Function(m[0] + "; return leadMatches;")();
         const cases = [
-          [{email:"t0530000001@gmail.com"}, "T0534", true],
+          [{email:"t0530000001@gmail.com"}, "T0530", true],
           [{email:"a@x.com", phone:521234567}, "0521234567", true],   // Sheets מחק את ה-0
           [{email:"", phone:"052-123-4567"}, "521234", true],
           [{email:"a@x.com", phone:""}, "xyz", false],
@@ -327,8 +327,8 @@ async function checkPage(g){
     if (m){
       try {
         const f = new Function(m[0] + "; return guestMatches;")();
-        const g1 = { name:"דנה בדיקה", email:"test.guest@gmail.com", phone:521110000, notes:"אורחת חוזרת" };
-        const cases = [[g1,"טובה",true],[g1,"test.guest",true],[g1,"0521110000",true],[g1,"521110",true],
+        const g1 = { name:"דנה בדיקה", email:"Test.Guest@example.com", phone:521110000, notes:"אורחת חוזרת" };
+        const cases = [[g1,"דנה",true],[g1,"test.guest",true],[g1,"0521110000",true],[g1,"521110",true],
                        [g1,"חוזרת",true],[g1,"xyz",false],[g1,"",true]];
         const bad = cases.filter(c => f(c[0], c[1]) !== c[2]);
         ok = bad.length === 0;
@@ -1386,8 +1386,8 @@ async function checkAssets(g, src){
         const a=t.indexOf("function decodeWho(u)"), b=t.indexOf("function show(id)");
         const F=new Function("atob","TextDecoder",t.slice(a,b)+"; return decodeWho;")(window.atob.bind(window), window.TextDecoder);
         const enc=x=>btoa(x).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
-        const r1=F(enc("dana@gmail.com|")), r2=F(enc("|0541112222")), r3=F("!!"), r4=F(enc("a|b|c"));
-        ok = r1 && r1.email==="dana@gmail.com" && r2 && r2.phone==="0541112222" && r3===null && r4===null;
+        const r1=F(enc("dana@example.com|")), r2=F(enc("|0541112222")), r3=F("!!"), r4=F(enc("a|b|c"));
+        ok = r1 && r1.email==="dana@example.com" && r2 && r2.phone==="0541112222" && r3===null && r4===null;
         detail = ok ? "מייל, טלפון, קישור שבור" : JSON.stringify([r1,r2,r3,r4]);
       } catch(e){ detail = "שגיאה בהרצה: " + e.message; }
       chk(g, "דף ההסרה — פענוח הקישור (סימולציה)", ok, detail);
