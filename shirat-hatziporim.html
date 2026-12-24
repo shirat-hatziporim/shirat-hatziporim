@@ -19,6 +19,9 @@
 // המפתח נשמר ב-localStorage של הדומיין (משותף ל-health.html) ולא בקוד.
 (function(){
   var BASE = "https://script.google.com/macros/s/AKfycby9elcqlGzqijWnXWUYFo3QeW-wWwIt9pj4XmQSsN8RkgkRCwI7eRlRv9AvMLxVC1rTZg/exec";
+  // (24.12.2026) טקסט מאורח לתוך HTML שנכתב לחלון (הדפסה, חשבונית) ולקובץ CSV
+  window.escH = function(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return "&#" + c.charCodeAt(0) + ";"; }); };
+  window.csvCell = function(v){ var s = String(v == null ? "" : v); if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
   window.getAdminKey = function(){ try { return localStorage.getItem("shirat_admin_key") || ""; } catch(e){ return ""; } };
   window.setAdminKey = function(k){ try { if (k) localStorage.setItem("shirat_admin_key", String(k).trim()); else localStorage.removeItem("shirat_admin_key"); } catch(e){} };
   window.withAdminKey = function(url){
@@ -4511,7 +4514,9 @@ function App() {
     if (n > 0) result += ones[n] + " ";
     return result.trim() + " שקלים";
   }
-  function generatePDF(inv, isDraft = false) {
+  function generatePDF(rawInv, isDraft = false) {
+    // (24.12.2026) כל טקסט בחשבונית עובר בריחה: שם אורח מגיע גם מהטופס הציבורי, והחלון יורש את מפתח הניהול
+    const inv = Object.fromEntries(Object.entries(rawInv).map(([k, v]) => [k, typeof v === "string" ? escH(v) : v]));
     const totalWithVat = inv.vatType === "vat" ? Math.round(inv.total * 1.18) : inv.total;
     const vatAmount = inv.vatType === "vat" ? Math.round(inv.total * 0.18) : 0;
     const totalWords = numberToWords(totalWithVat);
@@ -6538,7 +6543,7 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
             onClick: () => {
               const rows = [['שם', 'טלפון', 'כניסה', 'יציאה', 'לילות', 'אורחים', 'סטטוס', 'סה"כ', 'שולם', 'יתרה', 'הערות']];
               bookings.forEach(b => rows.push([b.name, b.phone, fd(b.checkin), fd(b.checkout), b.nights || calcNights(b.checkin, b.checkout), (b.guests || 2) + (b.extraGuests || 0), STATUS[b.status], b.total || 0, b.paid || 0, Math.max(0, (b.total || 0) - (b.paid || 0)), b.notes || ""]));
-              const csv = rows.map(r => r.map(c => `"${c}"`).join(",")).join("\n");
+              const csv = rows.map(r => r.map(csvCell).join(",")).join("\n");
               const a = document.createElement("a");
               a.href = URL.createObjectURL(new Blob(["\uFEFF" + csv], {
                 type: "text/csv;charset=utf-8"
@@ -6557,7 +6562,7 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
               const w = window.open("", "_blank");
               const rows = bookings.map(b => {
                 const bal = Math.max(0, (b.total || 0) - (b.paid || 0));
-                return `<tr><td>${b.name}</td><td>${b.phone}</td><td>${fd(b.checkin)}</td><td>${fd(b.checkout)}</td><td>${b.nights || calcNights(b.checkin, b.checkout)}</td><td>${STATUS[getDisplayStatus(b)]}</td><td>₪${(b.total || 0).toLocaleString()}</td><td>₪${(b.paid || 0).toLocaleString()}</td><td style="color:${bal > 0 ? '#c62828' : '#2e7d32'}">₪${bal.toLocaleString()}</td></tr>`;
+                return `<tr><td>${escH(b.name)}</td><td>${escH(b.phone)}</td><td>${fd(b.checkin)}</td><td>${fd(b.checkout)}</td><td>${b.nights || calcNights(b.checkin, b.checkout)}</td><td>${STATUS[getDisplayStatus(b)]}</td><td>₪${(b.total || 0).toLocaleString()}</td><td>₪${(b.paid || 0).toLocaleString()}</td><td style="color:${bal > 0 ? '#c62828' : '#2e7d32'}">₪${bal.toLocaleString()}</td></tr>`;
               }).join("");
               w.document.write(`<!DOCTYPE html><html dir="rtl"><head><meta charset="UTF-8"><title>הזמנות שירת הציפורים</title><style>body{font-family:Arial,sans-serif;padding:20px;direction:rtl}h1{color:#1a1a2e;font-size:20px}table{width:100%;border-collapse:collapse;font-size:13px}th{background:#1a1a2e;color:#fff;padding:8px 10px;text-align:right}td{padding:7px 10px;border-bottom:1px solid #eee}tr:nth-child(even){background:#f8f4ec}.footer{margin-top:20px;font-size:11px;color:#aaa}</style></head><body><h1>🐦 שירת הציפורים — רשימת הזמנות</h1><p style="color:#888;font-size:12px">הודפס: ${new Date().toLocaleDateString("he-IL")}</p><table><thead><tr><th>שם</th><th>טלפון</th><th>כניסה</th><th>יציאה</th><th>לילות</th><th>סטטוס</th><th>סה"כ</th><th>שולם</th><th>יתרה</th></tr></thead><tbody>${rows}</tbody></table><div class="footer">סה"כ ${bookings.length} הזמנות</div></body></html>`);
               w.document.close();
@@ -6771,9 +6776,9 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
                 children: "📧 מייל לאורחים ולמתעניינים"
               }), /*#__PURE__*/_jsx("button", {
                 onClick: () => {
-                  const q = v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+                  const q = csvCell;
                   const head = ["סוג", "שם", "טלפון", "מייל", "דירוג", "מספר ביקורים", "ביקור אחרון", "סה\"כ הוצאה (₪)", "הערות"];
-                  const ph = v => v ? '="' + leadPhoneDisplay(String(v).replace(/"/g, "")) + '"' : "";
+                  const ph = v => v ? '="' + leadPhoneDisplay(String(v).replace(/[^0-9+() -]/g, "")) + '"' : "";
                   const rows = guests.map(g => {
                     const vs = g.visits.slice().sort((a, b) => (b.checkin || "").localeCompare(a.checkin || ""));
                     const spent = g.visits.reduce((s, b) => s + (Number(b.total) || 0), 0);

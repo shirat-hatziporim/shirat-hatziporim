@@ -35,7 +35,7 @@ function safeDecode(v) {
 // PropertiesService לא דורש scope חדש ⇒ לא משבית את ה-web app.
 // מצב מעבר: כל עוד ADMIN_KEY לא הוגדר — הכל פתוח כמו קודם (health.html מתריע באדום).
 const PUBLIC_ACTIONS = {
-  addBooking: 1, notifyOwner: 1, getTemplates: 1,
+  addBooking: 1, getTemplates: 1,
   previewInquiry: 1, previewConfirm: 1, previewReview: 1, previewBroadcast: 1,
   checkVoucher: 1,  // מחזיר פרטי שובר בלי שום פרט אישי; מוגבל בקצב
   // קישור הסרה מרשימת התפוצה (21.12.2026) — דורש חתימה תקפה לכתובת/טלפון; לא מחזיר שום מידע אחר
@@ -2130,6 +2130,10 @@ function addPublicBooking(b) {
       b.voucherValue = check.value;
       b.total = Math.max(0, (Number(b.total) || 0) - check.value);   // total = מה שנשאר לשלם
     }
+    // (24.12.2026) מזהה מהדפדפן לא יכול להתנגש בהזמנה קיימת — מחיקה/עדכון לפי id היו פוגעים בה
+    const used = {};
+    getBookings().forEach(function(x) { used[String(x.id)] = 1; });
+    while (used[String(b.id)]) b.id = Date.now() + Math.floor(Math.random() * 1000);
     addBooking(b);
     SpreadsheetApp.flush();
   } finally {

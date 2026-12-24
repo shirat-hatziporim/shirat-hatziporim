@@ -1162,6 +1162,18 @@ async function checkAssets(g, src){
           && !/function buildIcs[\s\S]{0,1800}(\.name|\.phone|\.email|\.total)/.test(cg.text),
           "ה-ICS חייב לדרוש טוקן מ-Script Properties ולייצא תאריכים בלבד");
     } catch(e){ row(g, "warn", "🛡️ Code.gs — בדיקת זמינות בשרת", e.message); }
+    // ── 🛡️ 24.12.2026: טקסט מאורח בהדפסה, בחשבונית ובאקסל; פעולות ציבוריות ──
+    try {
+      const ad = await req("shirat-hatziporim.html"), sc = await req("Code.gs");
+      chk(g, "🛡️ ניהול — הדפסה וחשבונית בורחות טקסט של אורח",
+          ad.text.indexOf("<td>${escH(b.name)}</td>")!==-1 && ad.text.indexOf("<td>${b.name}</td>")===-1
+          && ad.text.indexOf("function generatePDF(rawInv")!==-1,
+          "שם עם קוד בטופס הציבורי היה רץ אצל המנהל עם מפתח הניהול");
+      chk(g, "🛡️ ניהול — ייצוא CSV מנקה נוסחאות ומרכאות",
+          ad.text.indexOf("r.map(csvCell)")!==-1 && ad.text.indexOf("const q = csvCell;")!==-1);
+      chk(g, "🛡️ Code.gs — notifyOwner לא ציבורי, ומזהה מהטופס לא מתנגש",
+          !/PUBLIC_ACTIONS = \{[^}]*notifyOwner/.test(sc.text) && sc.text.indexOf("while (used[String(b.id)])")!==-1);
+    } catch(e){ row(g, "warn", "🛡️ בדיקות 24.12", e.message); }
     chk(g, "טופס ההזמנה — מדיניות ביטולים עם תיבת אישור חובה",
         r.text.indexOf('id="cancelPolicy"')!==-1 && r.text.indexOf('id="cancelAgree"')!==-1 && r.text.indexOf('<details')!==-1 && r.text.indexOf('getElementById("cancelAgree").checked')!==-1,
         "חסרה מדיניות הביטולים או תיבת האישור ב-booking.html");
