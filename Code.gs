@@ -672,7 +672,7 @@ function broadcastSend(body) {
         const msg = personalize(message, name);
         const unsub = unsubLink(to, "");
         const html = buildBroadcastHtml(msg, st.mimeType, st.name, imgUrl, unsub);
-        const plain = (msg.trim() ? msg.trim() + "\n\n" : "") + FROM_NAME + " | " + HOST_PHONE + "\n" + BOOKING_PAGE_URL + "\n" + SITE_URL
+        const plain = BROADCAST_REASON + "\n\n" + (msg.trim() ? msg.trim() + "\n\n" : "") + FROM_NAME + " | " + HOST_PHONE + "\n" + BOOKING_PAGE_URL + "\n" + SITE_URL
           + (unsub ? "\n\nלהסרה מרשימת התפוצה: " + unsub : "");
         const opts = { htmlBody: html, name: FROM_NAME, replyTo: FROM_EMAIL };
         if (!isImage && blob) opts.attachments = [blob];
@@ -734,6 +734,9 @@ function escHtml(s) {
 
 // גוף מייל התפוצה. תמונה מוטמעת בראש המייל (cid:broadcastimg) — המודעה עצמה היא הכותרת.
 // קובץ שאינו תמונה (PDF) מצורף, ובראש המייל מופיע הלוגו הטקסטואלי הרגיל.
+// למה הנמען מקבל את המייל (24.12.2026) — כדי שלא יסמנו כספאם. מופיע לפני תוכן ההודעה.
+const BROADCAST_REASON = "קיבלתם מייל זה כי בעבר התעניינתם או נפשתם בצימר שירת הציפורים.";
+
 function buildBroadcastHtml(message, mimeType, name, imgUrl, unsubUrl) {
   const isImage = /^image\//.test(String(mimeType || ""));
   const text = String(message || "").trim();
@@ -745,6 +748,7 @@ function buildBroadcastHtml(message, mimeType, name, imgUrl, unsubUrl) {
     : hdr("&#x1F426; עדכון מצימר שירת הציפורים");
   const attach = (isImage || !name) ? "" : bx("<p style='margin:0;font-size:14px;color:#444;font-family:Arial,sans-serif;'>&#x1F4CE; מצורף קובץ: <strong>" + escHtml(name || "") + "</strong></p>", "#c8860a");
   const body = "<tr><td style='padding:24px 24px 28px;font-family:Arial,sans-serif;'>"
+    + "<p style='margin:0 0 16px;font-size:13px;line-height:1.6;color:#777;font-family:Arial,sans-serif;'>" + BROADCAST_REASON + "</p>"
     + paras + attach
     + "<p style='margin:8px 0 18px;text-align:center;'><a href='" + BOOKING_PAGE_URL + "' style='display:inline-block;background:#2d5a27;color:#fff;text-decoration:none;padding:12px 26px;border-radius:6px;font-size:15px;font-weight:700;font-family:Arial,sans-serif;'>לשליחת בקשת הזמנה</a></p>"
     // קישור לאתר הצימר (בקשת יעקב 21.12.2026) — על מילים, לא כתובת גלויה
