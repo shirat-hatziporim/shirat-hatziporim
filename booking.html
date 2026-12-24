@@ -59,7 +59,7 @@ textarea{resize:vertical;min-height:70px;direction:rtl;}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
 .field{margin-bottom:12px;}
 
-/* לוח שנה זמינות */
+/* לוח שנה */
 .cal-wrap{background:#f8f4ec;border-radius:12px;padding:12px;}
 .cal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
 .cal-title{font-weight:800;font-size:15px;}
@@ -83,12 +83,9 @@ textarea{resize:vertical;min-height:70px;direction:rtl;}
 .cal-heb-month{font-size:12px;font-weight:600;color:#8a6a3a;margin-top:2px;}
 .heb-date-label{font-size:12px;color:#8a6a3a;margin-top:4px;min-height:14px;}
 .cal-day.past{color:#ccc;cursor:not-allowed;}
-.cal-day.blocked{background:#fee2e2;color:#c62828;cursor:not-allowed;font-size:10px;}
 .cal-status{margin-top:10px;font-size:13px;text-align:center;color:#8a7a5a;}
 .cal-status.err{color:#c62828;font-weight:700;}
 .cal-status button{margin-right:6px;font:inherit;font-size:12px;padding:3px 10px;border-radius:6px;border:1px solid #c62828;background:#fff;color:#c62828;cursor:pointer;}
-.cal-day.booked{background:#fce4ec;color:#c62828;cursor:not-allowed;}
-.cal-day.booked.checkout-ok,.cal-day.blocked.checkout-ok{cursor:pointer;border:1px dashed #c62828;}
 .cal-day.holiday{background:rgba(200,169,126,0.15);color:#8a6020;}
 .cal-day.holiday:hover{background:rgba(200,169,126,0.35);border-color:var(--gold);}
 .cal-day.selected-start,.cal-day.selected-end{background:var(--dark);color:#fff;border-color:var(--dark);}
@@ -161,7 +158,7 @@ textarea{resize:vertical;min-height:70px;direction:rtl;}
 
 <div class="main">
 
-  <!-- זמינות -->
+  <!-- תאריכים -->
   <div class="card">
     <div class="card-title">📅 בחרו תאריכים</div>
     <div class="cal-wrap">
@@ -180,14 +177,12 @@ textarea{resize:vertical;min-height:70px;direction:rtl;}
         <div class="cal-day-label">ש'</div>
       </div>
       <div class="cal-grid" id="calGrid"></div>
-      <div id="calStatus" class="cal-status">⏳ טוען תאריכים פנויים...</div>
+      <div class="cal-status" style="display:block;">ההזמנה בכפוף לאישור. נחזור אליכם לגבי הזמינות.</div>
     </div>
     <div class="legend">
       <div class="legend-item"><div class="legend-dot" style="background:#1a1a2e;"></div>נבחר</div>
       <div class="legend-item"><div class="legend-dot" style="background:rgba(200,169,126,0.3);border:1px solid #c8a97e;"></div>חג</div>
       <div class="legend-item"><div class="legend-dot" style="background:#f3e8ff;border:1px solid #7c3aed;"></div>חג</div>
-      <div class="legend-item"><div class="legend-dot" style="background:#fce4ec;border:1px solid #f8bbd9;"></div>תפוס</div>
-      <div class="legend-item"><div class="legend-dot" style="background:#fee2e2;"></div>חסום</div>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px;">
       <div>
@@ -337,8 +332,6 @@ async function api(params, timeoutMs){
   } finally { clearTimeout(timer); }
 }
 let calYear = null, calMonth = null;
-let bookedRanges = [];
-let blockedDates = [];
 var selStart = null, selEnd = null; // הוצהרו במפורש — renderCal נקרא גם מטעינת הפרשות לפני בחירה
 const OWNER_PHONE = "972504103353";
 const EMAILJS_SERVICE = "service_0on84wi";
@@ -523,49 +516,9 @@ function effCheckout(co) {
   d.setDate(d.getDate() + 1);
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 }
-function isBlocked(ds){ return blockedDates.includes(ds); }
-function isBooked(ds){
-  return bookedRanges.some(b=>ds>=b.checkin && ds<effCheckout(b.checkout));
-}
 function isPast(ds){ return ds < toDS(new Date()); }
-function isUnavailable(ds){ return isPast(ds)||isBlocked(ds)||isBooked(ds); }
-// יום שבו מתחילה הזמנה אחרת (או יום חסום) יכול להיות יום יציאה — כל הלילות שלפניו פנויים
-function canCheckout(start,ds){
-  if(!start||ds<=start) return false;
-  const end=effCheckout(ds), cur=new Date(start+"T12:00:00");
-  while(toDS(cur)<end){
-    if(isUnavailable(toDS(cur))) return false;
-    cur.setDate(cur.getDate()+1);
-  }
-  return true;
-}
 
-// טען נתונים מ-Sheets
-// 🔐 (6.10.2026) getAvailability מחזיר תאריכים בלבד. קודם נטענו כאן כל ההזמנות
-//    (שמות, טלפונים, מיילים) לדפדפן של כל מבקר — דליפת מידע אישי.
-let availState = "loading"; // loading | ok | error
-async function loadData(){
-  availState = "loading"; setCalStatus();
-  try{
-    const data = await api({action:"getAvailability"}, 30000);
-    if(!data || !Array.isArray(data.booked)) throw new Error(data&&data.error||"no data");
-    bookedRanges = data.booked.filter(b=>b.checkin&&b.checkout);
-    blockedDates = Array.isArray(data.blocked) ? data.blocked : [];
-    availState = "ok";
-  }catch(e){
-    availState = "error";
-    console.warn("getAvailability failed", e);
-  }
-  setCalStatus(); renderCal();
-}
-function setCalStatus(){
-  const el=document.getElementById("calStatus"); if(!el) return;
-  if(availState==="ok"){ el.style.display="none"; el.className="cal-status"; return; }
-  el.style.display="block";
-  if(availState==="loading"){ el.className="cal-status"; el.textContent="⏳ טוען תאריכים פנויים..."; return; }
-  el.className="cal-status err";
-  el.innerHTML='לא הצלחנו לטעון את התאריכים הפנויים. <button type="button" onclick="loadData()">נסו שוב</button>';
-}
+// (24.12.2026) הטופס לא טוען ולא מציג תאריכים תפוסים — כל בקשה נשלחת, והמענה לאורח ידני.
 
 function renderCal(){
   const today=new Date();
@@ -598,19 +551,12 @@ function renderCal(){
     let cls="cal-day ";
     const isHoliday=JEWISH_HOLIDAYS.has(ds);
     if(isPast(ds)) cls+="past";
-    else if(isBlocked(ds)) cls+="blocked";
-    else if(isBooked(ds)) cls+="booked";
     else {
       cls+="available";
       if(isHoliday){
         cls+=" holiday";
         el.title=(holidayName(ds)||"חג")+(el.title?" · "+el.title:"");
       }
-      el.onclick=()=>selectDay(ds);
-    }
-    if(selStart&&!selEnd&&!el.onclick&&canCheckout(selStart,ds)){
-      cls+=" checkout-ok";
-      el.title="אפשרי כיום יציאה"+(el.title?" · "+el.title:"");
       el.onclick=()=>selectDay(ds);
     }
     if(ds===todayDs) cls+=" today";
@@ -632,14 +578,6 @@ function selectDay(ds){
   } else {
     if(ds<=selStart){ selStart=ds; selEnd=null; document.getElementById("checkin").value=ds; document.getElementById("checkout").value=""; hidePrice(); }
     else {
-      // בדוק שאין תאריך חסום בטווח
-      let cur=new Date(selStart); cur.setDate(cur.getDate()+1);
-      let blocked=false;
-      while(toDS(cur)<ds){
-        if(isUnavailable(toDS(cur))){ blocked=true; break; }
-        cur.setDate(cur.getDate()+1);
-      }
-      if(blocked){ selStart=ds; selEnd=null; document.getElementById("checkin").value=ds; document.getElementById("checkout").value=""; showDateError("יש תאריך תפוס בטווח שנבחר"); return; }
       // מינימום הלילות בוטל (26.8.2026) — ניתן להזמין גם לילה אחד בכל יום בשבוע
       selEnd=ds;
       document.getElementById("checkout").value=ds;
@@ -919,27 +857,6 @@ async function submitBooking(){
   if(!checkin||!checkout){alert("נא לבחור תאריכי כניסה ויציאה");return;}
   if(checkout<=checkin){alert("תאריך יציאה חייב להיות אחרי כניסה");return;}
   if(!document.getElementById("cancelAgree").checked){alert("נא לאשר את מדיניות הביטולים לפני שליחת הבקשה");document.getElementById("cancelPolicy").scrollIntoView({behavior:"smooth",block:"center"});return;}
-  if(availState!=="ok"){
-    alert(availState==="loading" ? "רגע, התאריכים הפנויים עדיין נטענים. נסו שוב בעוד כמה שניות." : "לא הצלחנו לבדוק זמינות. לחצו \"נסו שוב\" מתחת ללוח, או התקשרו 050-4103353.");
-    if(availState==="error") loadData();
-    return;
-  }
-  // בדיקת כפילות תאריכים
-  const hasOverlap = bookedRanges.some(b=>{
-    return checkin < effCheckout(b.checkout) && effCheckout(checkout) > b.checkin;
-  });
-  if(hasOverlap){
-    alert("התאריכים שבחרת תפוסים. אנא בחר תאריכים אחרים.");
-    return;
-  }
-  // בדיקת תאריכים חסומים
-  const hasBlocked = blockedDates && blockedDates.some(d=>{
-    return d >= checkin && d < checkout;
-  });
-  if(hasBlocked){
-    alert("אחד מהתאריכים שבחרת חסום. אנא בחר תאריכים אחרים.");
-    return;
-  }
   // שובר: אם הוקלד קוד — חייב להיות בדוק ומתאים, אחרת האורח יחשוב שהוא נספר
   let voucherCode="";
   if(document.getElementById("voucherCode").value.trim()){
@@ -978,14 +895,8 @@ async function submitBooking(){
   const slowTimer=setTimeout(()=>{ btn.textContent="עוד רגע... שומרים את ההזמנה"; }, 6000);
   const resetBtn=()=>{ clearTimeout(slowTimer); btn.disabled=false; btn.textContent="שלח בקשת הזמנה ✦"; };
   try{
-    // השרת בודק זמינות, שומר, ושולח מייל לבעלים — הכל בקריאה אחת
+    // השרת שומר ושולח מייל לבעלים — הכל בקריאה אחת
     const r = await api({action:"addBooking", booking:JSON.stringify(b)}, 60000);
-    if(r && r.ok===false && (r.reason==="taken"||r.reason==="blocked")){
-      resetBtn();
-      alert("מצטערים, התאריכים שבחרת כבר תפוסים. אנא בחרו תאריכים אחרים.");
-      loadData();
-      return;
-    }
     if(r && r.ok===false && r.reason==="voucher"){
       resetBtn();
       alert((r.errors||[]).map(e=>e.msg).join("\n")||"השובר לא אושר.");
@@ -1010,8 +921,9 @@ const todayStr=new Date().toISOString().split("T")[0];
 document.getElementById("checkin").min=todayStr;
 document.getElementById("checkout").min=todayStr;
 
-// טען מחירון וזמינות במקביל (קודם הזמינות חיכתה למחירון — ~10 שניות של לוח "פנוי")
-loadData();
+renderCal();
+
+// טעינת המחירון
 api({action:"getTemplates"}, 30000).then(data=>{
   if(!data||!data.shirat_prices) return;
   try{

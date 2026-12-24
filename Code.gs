@@ -35,7 +35,7 @@ function safeDecode(v) {
 // PropertiesService לא דורש scope חדש ⇒ לא משבית את ה-web app.
 // מצב מעבר: כל עוד ADMIN_KEY לא הוגדר — הכל פתוח כמו קודם (health.html מתריע באדום).
 const PUBLIC_ACTIONS = {
-  getAvailability: 1, addBooking: 1, notifyOwner: 1, getTemplates: 1,
+  addBooking: 1, notifyOwner: 1, getTemplates: 1,
   previewInquiry: 1, previewConfirm: 1, previewReview: 1, previewBroadcast: 1,
   checkVoucher: 1,  // מחזיר פרטי שובר בלי שום פרט אישי; מוגבל בקצב
   // קישור הסרה מרשימת התפוצה (21.12.2026) — דורש חתימה תקפה לכתובת/טלפון; לא מחזיר שום מידע אחר
@@ -96,10 +96,16 @@ function sanitizePublicBooking(b) {
   return out;
 }
 
-// זמינות לטופס הציבורי — תאריכים בלבד, בלי שום פרט אישי (קודם booking.html טען את כל ההזמנות).
+// (24.12.2026) תאריכים תפוסים אינם נחשפים לציבור כלל: getAvailability אינו ב-PUBLIC_ACTIONS.
+// בקשה מהטופס על תאריך תפוס נקלטת כ-pending עם CONFLICT_MARK, ויעקב עונה לאורח בעצמו.
+const CONFLICT_MARK = "⚠ תאריך תפוס";
+function isUnansweredConflict(b) {
+  return b.status === "pending" && String(b.notes || "").indexOf(CONFLICT_MARK) === 0;
+}
+// זמינות לניהול ול-ICS — תאריכים בלבד.
 function getAvailability() {
   const booked = getBookings()
-    .filter(function(b) { return b.status !== "cancelled" && b.checkin && b.checkout; })
+    .filter(function(b) { return b.status !== "cancelled" && !isUnansweredConflict(b) && b.checkin && b.checkout; })
     .map(function(b) { return { checkin: String(b.checkin), checkout: String(b.checkout) }; });
   const blocked = getBlocked().map(function(x) { return x.date; });
   return { booked: booked, blocked: blocked };
@@ -1489,7 +1495,7 @@ function dailyEmailTrigger() {
   const yesterdayStr = Utilities.formatDate(yesterday, "Asia/Jerusalem", "yyyy-MM-dd");
   let updated = false;
   bookings.forEach(function(b) {
-    if (b.status === "cancelled") return;
+    if (b.status === "cancelled" || isUnansweredConflict(b)) return;
     if (!b.email) return;
     if (b.checkin === tomorrowStr && !b.sentAutoReminder) {
       try { sendReminderEmail(b); b.sentAutoReminder = true; updated = true; Logger.log("תזכורת: #" + b.id); }
@@ -1523,7 +1529,7 @@ function motzeiShabatTrigger() {
 
   let updated = false;
   bookings.forEach(function(b) {
-    if (b.status === "cancelled") return;
+    if (b.status === "cancelled" || isUnansweredConflict(b)) return;
     if (!b.email) return;
 
     if (b.checkin === sundayStr && !b.sentAutoReminder) {
@@ -2116,8 +2122,7 @@ function addPublicBooking(b) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) return { ok: false, reason: "busy" };
   try {
-    const conflict = findDateConflict(b);
-    if (conflict) return { ok: false, reason: conflict };
+    if (findDateConflict(b)) b.notes = CONFLICT_MARK + " — להשיב לאורח. " + (b.notes || "");
     if (b.voucherCode) {
       const check = checkVoucher({ code: b.voucherCode, checkin: b.checkin, checkout: b.checkout, total: b.total }, false);
       if (!check.ok) return { ok: false, reason: "voucher", errors: check.errors };

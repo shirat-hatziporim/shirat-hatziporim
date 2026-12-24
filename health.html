@@ -536,7 +536,7 @@ async function checkPage(g){
   chk(g, "טופס הזמנה — בורר תאריכים עם לוח עברי (במקום בורר אנדרואיד)",
       src.indexOf("function HebDatePicker(")!==-1 && (src.match(/_jsx\(HebDatePicker,/g) || []).length === 2
       && src.indexOf('className: "hdp-heb"')!==-1 && src.indexOf('className: "heb-date-label"')!==-1,
-      "כניסה + יציאה; תאריך עברי, פרשה, חגים ולילות תפוסים");
+      "כניסה + יציאה; תאריך עברי, פרשה וחגים");
   {
     // ── יציאה בשבת = מוצ"ש: השבת תפוסה (5.10.2026) ──
     let ok=false, detail="effCheckout לא נמצא";
@@ -609,22 +609,13 @@ async function checkSecurity(g){
     const { data } = await jsonp(SCRIPT_URL + "?action=setOptOut&email=x%40example.com&on=1", 20000, true);
     chk(g, "🔐 שינוי 'ללא דיוור' חסום לגולש אנונימי", !!(data && data.error === "unauthorized"), JSON.stringify(data));
   } catch(e){ row(g, "warn", "🔐 setOptOut אנונימי", e.message); }
+  // ── 24.12.2026: תאריכים תפוסים אינם ציבוריים; הטופס שולח בקשה גם על תאריך תפוס ──
   try {
-    const { data } = await jsonp(SCRIPT_URL + "?action=getAvailability", 20000, true);
-    const ok = data && Array.isArray(data.booked) && Array.isArray(data.blocked);
-    const extra = ok ? data.booked.filter(b => Object.keys(b).some(k => k!=="checkin" && k!=="checkout")).length : -1;
-    chk(g, "🔐 זמינות ציבורית — תאריכים בלבד, בלי פרטים אישיים", ok && extra===0,
-        ok ? data.booked.length + " טווחים, " + data.blocked.length + " חסימות" : "getAvailability לא החזיר מבנה תקין");
-  } catch(e){ row(g, "warn", "🔐 getAvailability", e.message); }
-  // ── 20.10.2026: booking.html קורא לשרת ב-fetch בלי עוגיות. אם CORS נשבר — הטופס לא יטען זמינות ──
-  try {
-    const t0 = Date.now();
-    const r = await fetch(SCRIPT_URL + "?action=getAvailability&t=" + t0, {credentials:"omit"});
+    const r = await fetch(SCRIPT_URL + "?action=getAvailability&t=" + Date.now(), {credentials:"omit"});
     const d = JSON.parse(await r.text());
-    chk(g, "🛡️ fetch בלי עוגיות (כמו booking.html) — זמינות נטענת", d && Array.isArray(d.booked),
-        (Date.now()-t0) + "ms");
-  } catch(e){ chk(g, "🛡️ fetch בלי עוגיות (כמו booking.html) — זמינות נטענת", false,
-        "נכשל: " + e.message + " — טופס ההזמנה לא יציג תאריכים תפוסים"); }
+    chk(g, "🔐 תאריכים תפוסים חסומים לגולש אנונימי", !!(d && d.error === "unauthorized" && !d.booked),
+        "fetch בלי עוגיות, כמו booking.html");
+  } catch(e){ row(g, "warn", "🔐 getAvailability אנונימי", e.message); }
   try {
     const { data } = await jsonp(SCRIPT_URL + "?action=getTemplates", 20000, true);
     const keys = data && typeof data === "object" ? Object.keys(data) : [];
@@ -1148,19 +1139,15 @@ async function checkAssets(g, src){
     const r = await req("booking.html");
     chk(g, "טופס ההזמנה הציבורי (booking.html) נטען", r.code===200, "HTTP "+r.code);
     // ── 🔐 6.10.2026: הטופס הציבורי לא טוען את רשימת ההזמנות המלאה ──
-    chk(g, "🔐 טופס ההזמנה — טוען getAvailability ולא את כל ההזמנות",
-        /action[=:]\s*"?getAvailability/.test(r.text) && !/action=get[&"']/.test(r.text) && !/action:\s*"get"/.test(r.text),
-        "action=get בטופס הציבורי חושף שמות/טלפונים/מיילים של כל האורחים");
+    chk(g, "🔐 טופס ההזמנה — לא טוען תאריכים תפוסים ולא הזמנות",
+        !/action[=:]\s*"?getAvailability/.test(r.text) && !/action=get[&"']/.test(r.text) && !/action:\s*"get"/.test(r.text)
+        && r.text.indexOf("bookedRanges")===-1);
     // ── 🛡️ 20.10.2026: הזמנה על תאריך תפוס + מייל שלא הגיע (הפניית /u/1/ ל-JSONP) ──
     chk(g, "🛡️ טופס ההזמנה — אין JSONP (תגית script) לשרת",
         r.text.indexOf('createElement("script")')===-1 && r.text.indexOf('credentials:"omit"')!==-1,
         "JSONP שולח עוגיות גוגל ⇒ הפניית /u/1/ אצל גולש עם כמה חשבונות ⇒ זמינות לא נטענת");
     chk(g, "🛡️ טופס ההזמנה — אין קריאת notifyOwner נפרדת (המייל נשלח מתוך addBooking)",
         r.text.indexOf("action=notifyOwner")===-1, "קריאה נפרדת נכשלה בשקט והמייל לא הגיע");
-    chk(g, "🛡️ טופס ההזמנה — שליחה חסומה עד שהזמינות נטענה",
-        /if\(availState!=="ok"\)/.test(r.text), "בלי זה אפשר להזמין לפני שהתאריכים התפוסים ידועים");
-    chk(g, "🛡️ טופס ההזמנה — מטפל בדחיית שרת על תאריך תפוס",
-        r.text.indexOf('r.reason==="taken"')!==-1, "השרת דוחה, אבל הלקוח יראה הצלחה");
     chk(g, "🛡️ טופס ההזמנה — זמינות נטענת במקביל למחירון (לא אחריו)",
         r.text.indexOf("spInit")===-1, "הזמינות חיכתה ~10 שניות למחירון");
     try {
@@ -1168,7 +1155,7 @@ async function checkAssets(g, src){
       chk(g, "🛡️ Code.gs — addBooking בודק זמינות בשרת ושולח מייל לבעלים",
           cg.text.indexOf("function findDateConflict")!==-1 && /result\s*=\s*addPublicBooking\(/.test(cg.text)
           && /function addPublicBooking[\s\S]{0,1500}notifyOwner\(/.test(cg.text),
-          "בלי בדיקה בשרת — הזמנה על תאריך תפוס אפשרית כשהדפדפן לא טען זמינות");
+          "בלי בדיקה בשרת — לא תקבל התראה על תאריך תפוס");
       chk(g, "🛡️ Code.gs — ייצוא ICS מוגן בטוקן, בלי פרטים אישיים ובלי טוקן בקוד",
           /action\s*===\s*"ics"\)\s*return serveIcs/.test(cg.text) && /function serveIcs[\s\S]{0,400}icsTokenOk\(/.test(cg.text)
           && cg.text.indexOf('getProperty("ICS_TOKEN")')!==-1 && !/ICS_TOKEN\s*=\s*["'][A-Za-z0-9]{16,}/.test(cg.text)
@@ -1223,11 +1210,6 @@ async function checkAssets(g, src){
     chk(g, "טופס ההזמנה — selStart/selEnd מוצהרים (renderCal לא קורס לפני בחירה)",
         /var selStart\s*=\s*null/.test(r.text),
         "renderCal נקרא גם מטעינת הפרשות — בלי הצהרה הוא זורק ReferenceError");
-    chk(g, "טופס ההזמנה — יציאה בשבת חוסמת את השבת (לוח זמינות + חפיפה)",
-        r.text.indexOf("function effCheckout(")!==-1 && r.text.indexOf("ds<effCheckout(b.checkout)")!==-1
-        && r.text.indexOf("checkin < effCheckout(b.checkout)")!==-1);
-    chk(g, "טופס ההזמנה — אפשר לצאת ביום שבו מתחילה הזמנה אחרת",
-        r.text.indexOf("function canCheckout(")!==-1 && r.text.indexOf("canCheckout(selStart,ds)")!==-1);
     chk(g, "חגים לתמחור — אותו חישוב בטופס ובניהול (ללא דריפט)",
         !!src && (()=>{ const ex=t=>{const a=t.indexOf("// ── חגים לתמחור"), b=t.indexOf("// ── סוף בלוק החגים"); return a>-1&&b>a?t.slice(a,b):null;};
                          const x=ex(r.text), y=ex(src); return x && x===y; })()
