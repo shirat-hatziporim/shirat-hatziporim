@@ -1142,6 +1142,9 @@ async function checkAssets(g, src){
     chk(g, "🔐 טופס ההזמנה — לא טוען תאריכים תפוסים ולא הזמנות",
         !/action[=:]\s*"?getAvailability/.test(r.text) && !/action=get[&"']/.test(r.text) && !/action:\s*"get"/.test(r.text)
         && r.text.indexOf("bookedRanges")===-1);
+    // ── 25.12.2026: בלי התחייבות להתקשר — "נעדכן אתכם לגבי הזמינות" ──
+    chk(g, "טופס ההזמנה — \"נעדכן אתכם לגבי הזמינות\", בלי הבטחה להתקשר",
+        r.text.indexOf("נעדכן אתכם לגבי הזמינות")!==-1 && !/נחזור אליכם|ניצור איתכם קשר/.test(r.text));
     // ── 🛡️ 20.10.2026: הזמנה על תאריך תפוס + מייל שלא הגיע (הפניית /u/1/ ל-JSONP) ──
     chk(g, "🛡️ טופס ההזמנה — אין JSONP (תגית script) לשרת",
         r.text.indexOf('createElement("script")')===-1 && r.text.indexOf('credentials:"omit"')!==-1,
