@@ -238,6 +238,11 @@ function doGet(e) {
       result = previewConfirm();
     } else if (action === "previewReview") {
       result = previewReview();
+    } else if (action === "previewTaken") {
+      result = previewTaken();
+    } else if (action === "sendTaken") {
+      const b = JSON.parse(safeDecode(e.parameter.booking));
+      sendTakenEmail(b); result = "ok";
     } else if (action === "sendReminder") {
       const b = JSON.parse(safeDecode(e.parameter.booking));
       sendReminderEmail(b); result = "ok";
@@ -1336,6 +1341,31 @@ function sendReminderEmail(b) {
     + "<p style='font-size:16px;color:#5a9e4f;font-weight:700;margin:24px 0 0;text-align:center;font-family:Arial,sans-serif;'>&#x1F426; מחכים לכם!</p>"
     + "</td></tr>";
   sendMail(b.email, "מחר אתם מגיעים! תזכורת - שירת הציפורים", wrap(hdr("&#x23F0; תזכורת להגעה מחר") + body + ftr()));
+}
+
+// תשובה לאורח שביקש תאריך תפוס (25.12.2026). נשלח רק בלחיצה מלוח הניהול.
+function buildTakenHtml(b) {
+  const p = "<p style='font-size:15px;color:#444;margin:0 0 16px;line-height:1.8;'>";
+  const body = "<tr><td style='padding:28px 24px;font-family:Arial,sans-serif;'>"
+    + "<p style='font-size:16px;color:#222;margin:0 0 8px;line-height:1.8;'>שלום וברכה <strong>" + escHtml(b.name || "") + "</strong>,</p>"
+    + p + "תודה רבה שפניתם אלינו!</p>"
+    + p + "לצערנו, התאריך שביקשתם כבר תפוס:</p>"
+    + bx(detailsTable([dateRow("&#x1F4C5; הגעה", b.checkin), dateRow("&#x1F4C5; יציאה", b.checkout)]), "#c8860a")
+    + p + "נשמח מאוד לארח אתכם בזמן אחר. אפשר להשיב למייל הזה עם תאריך שמתאים לכם, או לשלוח בקשה חדשה:</p>"
+    + "<p style='margin:0 0 24px;text-align:center;'><a href='" + BOOKING_PAGE_URL + "' style='display:inline-block;background:#5a9e4f;color:#fff;text-decoration:none;padding:12px 26px;border-radius:6px;font-size:15px;font-weight:700;'>בחירת תאריך אחר</a></p>"
+    + "<p style='font-size:14px;color:#666;margin:0;'>לכל שאלה: <strong>" + HOST_PHONE + "</strong></p>"
+    + "<p style='font-size:15px;color:#5a9e4f;font-weight:700;margin:24px 0 0;text-align:center;'>&#x1F426; בברכה, יעקב | צימר שירת הציפורים</p>"
+    + "</td></tr>";
+  return wrap(hdr("לגבי התאריך שביקשתם") + body + ftr());
+}
+
+function sendTakenEmail(b) {
+  if (!b.email) throw new Error("no email");
+  sendMail(b.email, "לגבי התאריך שביקשתם - שירת הציפורים", buildTakenHtml(b));
+}
+
+function previewTaken() {
+  return { html: buildTakenHtml({ name: "בדיקה", checkin: "2027-01-01", checkout: "2027-01-02" }) };
 }
 
 function sendReviewEmail(b) {

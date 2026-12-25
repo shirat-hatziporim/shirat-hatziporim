@@ -855,6 +855,15 @@ async function checkBackend(g){
   } catch(e){
     chk(g, "מייל ביקורת — preview (action=previewReview)", false, e.message + " (ייתכן שצריך לפרוס מחדש את Code.gs עם previewReview)");
   }
+  // ── 25.12.2026: מייל "תאריך תפוס" ──
+  try {
+    const { data } = await jsonp(SCRIPT_URL + "?action=previewTaken", 20000);
+    const html = (data && data.html) || "";
+    const a = await (await fetch("shirat-hatziporim.html?t=" + Date.now())).text();
+    chk(g, "מייל תאריך תפוס — נוסח וקישור לבחירת תאריך אחר",
+        html.indexOf("תפוס")!==-1 && html.indexOf("בזמן אחר")!==-1 && html.indexOf("booking.html")!==-1, "action=previewTaken");
+    chk(g, "ניהול — כפתור מייל תאריך תפוס", a.indexOf("action=sendTaken")!==-1, "sendTakenEmail");
+  } catch(e){ chk(g, "מייל תאריך תפוס — preview (action=previewTaken)", false, e.message); }
   // ── 25.11.2026: בקשת ביקורת בוואטסאפ כוללת את כל ארבעת הקישורים ──
   // ── הניהול פונה לשרת בלי עוגיות (הפניית /u/1/) ──
   try {

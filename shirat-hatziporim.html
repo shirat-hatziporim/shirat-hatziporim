@@ -1591,6 +1591,22 @@ function sendWelcomeEmail(b) {
   } = buildWelcomeEmail(b);
   openEmail(b.email, subject, body);
 }
+// תשובה לאורח על תאריך תפוס — מוצג רק בהזמנה שמסומנת בהתראה.
+const isTakenRequest = b => String(b.notes || "").indexOf("⚠ תאריך תפוס") === 0;
+function sendTakenEmail(b) {
+  if (!b.email) {
+    alert("לא הוזן מייל ללקוח זה");
+    return;
+  }
+  if (!confirm("לשלוח ל־" + b.email + " מייל שהתאריך תפוס, ושנשמח לארח בזמן אחר?")) return;
+  return jsonp(SCRIPT_URL + "?action=sendTaken&booking=" + encodeURIComponent(JSON.stringify({ name: b.name, email: b.email, checkin: b.checkin, checkout: b.checkout }))).then(res => {
+    assertOk(res, "sendTaken");
+    alert("המייל נשלח ל־" + b.email + " ✅");
+  }).catch(e => {
+    const noAnswer = e.message === "jsonp timeout" || e.message === "jsonp error";
+    alert(noAnswer ? "⚠️ לא התקבלה תשובה מהשרת, ולא ידוע אם המייל נשלח. בדוק בתיקיית \"נשלחו\" ב-Gmail לפני שליחה חוזרת." : "❌ המייל לא נשלח.\n" + e.message);
+  });
+}
 function sendReviewEmail(b) {
   if (!b.email) {
     alert("לא הוזן מייל ללקוח זה");
@@ -5732,6 +5748,21 @@ ${isDraft ? `<div style="position:fixed;top:50%;left:50%;transform:translate(-50
                           },
                           title: "עריכה",
                           children: "✏️"
+                        }), isTakenRequest(b) && /*#__PURE__*/_jsx("button", {
+                          onClick: e => {
+                            e.stopPropagation();
+                            sendTakenEmail(b);
+                          },
+                          style: {
+                            border: "none",
+                            background: "#fff3e0",
+                            borderRadius: 7,
+                            padding: "5px 8px",
+                            cursor: "pointer",
+                            fontSize: 12
+                          },
+                          title: "מייל: תאריך תפוס",
+                          children: "📅"
                         }), /*#__PURE__*/_jsx("button", {
                           onClick: e => {
                             e.stopPropagation();
@@ -10729,6 +10760,15 @@ https://metzad.net/?review=recu7R502ndpO8cas
             tc: "#1565c0",
             action: () => {
               openMailTo(mobileActionMenu.email);
+              setMobileActionMenu(null);
+            }
+          }] : []), ...(isTakenRequest(mobileActionMenu) ? [{
+            icon: "📅",
+            label: "מייל: תאריך תפוס",
+            color: "#fff3e0",
+            tc: "#e65100",
+            action: () => {
+              sendTakenEmail(mobileActionMenu);
               setMobileActionMenu(null);
             }
           }] : []), {
